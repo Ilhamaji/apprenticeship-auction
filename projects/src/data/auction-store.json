@@ -1,0 +1,757 @@
+{
+  "departments": [
+    {
+      "id": "dept-it",
+      "code": "DEPT-IT",
+      "name": "Teknologi Informasi (IT)",
+      "cost_center": "CC-101",
+      "is_active": 1
+    },
+    {
+      "id": "dept-prod",
+      "code": "DEPT-PROD",
+      "name": "Produksi & Pabrik",
+      "cost_center": "CC-201",
+      "is_active": 1
+    },
+    {
+      "id": "dept-ga",
+      "code": "DEPT-GA",
+      "name": "General Affairs & Fleet",
+      "cost_center": "CC-301",
+      "is_active": 1
+    },
+    {
+      "id": "dept-log",
+      "code": "DEPT-LOG",
+      "name": "Logistik & Gudang",
+      "cost_center": "CC-401",
+      "is_active": 1
+    },
+    {
+      "id": "dept-fin",
+      "code": "DEPT-FIN",
+      "name": "Finance & Accounting",
+      "cost_center": "CC-501",
+      "is_active": 1
+    }
+  ],
+  "users": [
+    {
+      "id": "usr-admin-01",
+      "email": "admin@lelang-corp.id",
+      "phone": "0811000001",
+      "password_hash": "60f58cd93cc5efef35849f3f39be1b96:ab90d57e381b1a1d081d4853e723cdf49f68e63d73569cfc817d3e0f4e0024db5ece39c4ee1f721cc9ab309f12549bd56e514c56b3fac1ca1eb7686f9ef891cc",
+      "full_name": "Rendra Pratama (Ketua Panitia / Admin Lelang)",
+      "user_type": "INTERNAL",
+      "role": "AUCTION_ADMIN",
+      "department_id": "dept-ga",
+      "mfa_pin_hash": "507647f7d47a15888ab808ef18b8490c:0e248cc4699d8aeb91188368fedafaa7c982904b365a650679b74adc5c93c2a63f2083bb42914ee95b0c7debb584100557a739f41b97528994e9589429dbaae4",
+      "status": "ACTIVE",
+      "created_at": "2026-12-08T02:08:13.269Z"
+    },
+    {
+      "id": "usr-dept-it",
+      "email": "staf.it@lelang-corp.id",
+      "phone": "0811000002",
+      "password_hash": "3be2985045069925749f88efe5ce9bbe:5c4e4f74b4348fd42b9712cacc1bb11e42a451b70ab4fd64fc06db1edebc0defe9d903c201424f03a758f7c0d82df85831a55180ce1417cffbfd05ef87f09e38",
+      "full_name": "Dimas Aditya (PIC Aset Departemen IT)",
+      "user_type": "INTERNAL",
+      "role": "DEPT_USER",
+      "department_id": "dept-it",
+      "mfa_pin_hash": null,
+      "status": "ACTIVE",
+      "created_at": "2026-12-08T02:08:13.269Z"
+    },
+    {
+      "id": "usr-head-prod",
+      "email": "head.prod@lelang-corp.id",
+      "phone": "0811000003",
+      "password_hash": "3be2985045069925749f88efe5ce9bbe:5c4e4f74b4348fd42b9712cacc1bb11e42a451b70ab4fd64fc06db1edebc0defe9d903c201424f03a758f7c0d82df85831a55180ce1417cffbfd05ef87f09e38",
+      "full_name": "Ir. Hendra Wijaya (Kepala Dept Produksi & Pabrik)",
+      "user_type": "INTERNAL",
+      "role": "DEPT_APPROVER",
+      "department_id": "dept-prod",
+      "mfa_pin_hash": null,
+      "status": "ACTIVE",
+      "created_at": "2026-12-08T02:08:13.269Z"
+    },
+    {
+      "id": "usr-asset-01",
+      "email": "asset@lelang-corp.id",
+      "phone": "0811000004",
+      "password_hash": "3be2985045069925749f88efe5ce9bbe:5c4e4f74b4348fd42b9712cacc1bb11e42a451b70ab4fd64fc06db1edebc0defe9d903c201424f03a758f7c0d82df85831a55180ce1417cffbfd05ef87f09e38",
+      "full_name": "Siti Rahmawati (Asset Management Officer)",
+      "user_type": "INTERNAL",
+      "role": "ASSET_OFFICER",
+      "department_id": "dept-ga",
+      "mfa_pin_hash": null,
+      "status": "ACTIVE",
+      "created_at": "2026-12-08T02:08:13.269Z"
+    },
+    {
+      "id": "usr-fin-01",
+      "email": "finance@lelang-corp.id",
+      "phone": "0811000005",
+      "password_hash": "3be2985045069925749f88efe5ce9bbe:5c4e4f74b4348fd42b9712cacc1bb11e42a451b70ab4fd64fc06db1edebc0defe9d903c201424f03a758f7c0d82df85831a55180ce1417cffbfd05ef87f09e38",
+      "full_name": "Arif Budiman (Finance & Deposit Verifier)",
+      "user_type": "INTERNAL",
+      "role": "FINANCE_OFFICER",
+      "department_id": "dept-fin",
+      "mfa_pin_hash": null,
+      "status": "ACTIVE",
+      "created_at": "2026-12-08T02:08:13.269Z"
+    },
+    {
+      "id": "usr-bid-corp1",
+      "email": "direktur@logamjaya.co.id",
+      "phone": "0812888801",
+      "password_hash": "f5af6994d34870ef9f435a5d03352d3e:c0b57cdaedc93647ae7caeb61ae2d56a7150fe787ee78633d58b31d8affb738a9538775c2e8a59a05b86894826c933db33a1617010a6349eae40b29b2054376b",
+      "full_name": "H. Surya Darma (PT Logam Jaya Abadi)",
+      "user_type": "EXTERNAL",
+      "role": "BIDDER_CORPORATE",
+      "department_id": null,
+      "mfa_pin_hash": null,
+      "status": "ACTIVE",
+      "created_at": "2026-12-08T02:08:13.269Z"
+    },
+    {
+      "id": "usr-bid-corp2",
+      "email": "owner@majubersama.co.id",
+      "phone": "0812888802",
+      "password_hash": "f5af6994d34870ef9f435a5d03352d3e:c0b57cdaedc93647ae7caeb61ae2d56a7150fe787ee78633d58b31d8affb738a9538775c2e8a59a05b86894826c933db33a1617010a6349eae40b29b2054376b",
+      "full_name": "Antonius Halim (CV Maju Bersama Scrap)",
+      "user_type": "EXTERNAL",
+      "role": "BIDDER_CORPORATE",
+      "department_id": null,
+      "mfa_pin_hash": null,
+      "status": "ACTIVE",
+      "created_at": "2026-12-08T02:08:13.269Z"
+    },
+    {
+      "id": "usr-bid-ind1",
+      "email": "budi.pelelang@gmail.com",
+      "phone": "0812888803",
+      "password_hash": "f5af6994d34870ef9f435a5d03352d3e:c0b57cdaedc93647ae7caeb61ae2d56a7150fe787ee78633d58b31d8affb738a9538775c2e8a59a05b86894826c933db33a1617010a6349eae40b29b2054376b",
+      "full_name": "Budi Santoso (Pelelang Perorangan)",
+      "user_type": "EXTERNAL",
+      "role": "BIDDER_INDIVIDUAL",
+      "department_id": null,
+      "mfa_pin_hash": null,
+      "status": "ACTIVE",
+      "created_at": "2026-12-08T02:08:13.269Z"
+    }
+  ],
+  "bidder_profiles": [
+    {
+      "user_id": "usr-bid-corp1",
+      "bidder_category": "CORPORATE",
+      "identity_no": "NIB-9120300451821",
+      "npwp": "01.345.678.9-412.000",
+      "company_name": "PT Logam Jaya Abadi",
+      "bank_name": "Bank Mandiri",
+      "bank_account_no": "1560098765432",
+      "bank_account_holder": "PT Logam Jaya Abadi",
+      "kyc_status": "VERIFIED",
+      "has_b3_license": 1,
+      "b3_license_no": "SK-KLHK-B3-2025-8821",
+      "b3_license_valid_until": "2028-12-31",
+      "verified_by": "usr-admin-01",
+      "verified_at": "2026-12-08T02:08:13.269Z"
+    },
+    {
+      "user_id": "usr-bid-corp2",
+      "bidder_category": "CORPORATE",
+      "identity_no": "NIB-8120009912340",
+      "npwp": "02.998.112.4-405.000",
+      "company_name": "CV Maju Bersama Scrap",
+      "bank_name": "BCA",
+      "bank_account_no": "7310992817",
+      "bank_account_holder": "CV Maju Bersama Scrap",
+      "kyc_status": "VERIFIED",
+      "has_b3_license": 0,
+      "b3_license_no": null,
+      "b3_license_valid_until": null,
+      "verified_by": "usr-admin-01",
+      "verified_at": "2026-12-08T02:08:13.269Z"
+    },
+    {
+      "user_id": "usr-bid-ind1",
+      "bidder_category": "INDIVIDUAL",
+      "identity_no": "3275011205880004",
+      "npwp": "44.122.901.2-432.000",
+      "company_name": null,
+      "bank_name": "BRI",
+      "bank_account_no": "034101009988501",
+      "bank_account_holder": "Budi Santoso",
+      "kyc_status": "VERIFIED",
+      "has_b3_license": 0,
+      "b3_license_no": null,
+      "b3_license_valid_until": null,
+      "verified_by": "usr-admin-01",
+      "verified_at": "2026-12-08T02:08:13.269Z"
+    }
+  ],
+  "disposal_requests": [
+    {
+      "id": "req-001",
+      "request_no": "DSP-2026-001",
+      "department_id": "dept-ga",
+      "requested_by": "usr-asset-01",
+      "approved_by_dept": "usr-admin-01",
+      "verified_by_asset": "usr-asset-01",
+      "status": "APPROVED_READY",
+      "notes": "Peremajaan kendaraan operasional kantor pusat",
+      "created_at": "2026-12-07T02:08:13.269Z"
+    },
+    {
+      "id": "req-002",
+      "request_no": "DSP-2026-002",
+      "department_id": "dept-prod",
+      "requested_by": "usr-head-prod",
+      "approved_by_dept": "usr-head-prod",
+      "verified_by_asset": "usr-asset-01",
+      "status": "APPROVED_READY",
+      "notes": "Pelepasan barang rosok logam & limbah B3 terjadwal pabrik Cikarang",
+      "created_at": "2026-12-07T02:08:13.269Z"
+    },
+    {
+      "id": "req-003",
+      "request_no": "DSP-2026-003",
+      "department_id": "dept-it",
+      "requested_by": "usr-dept-it",
+      "approved_by_dept": "usr-admin-01",
+      "verified_by_asset": "usr-asset-01",
+      "status": "APPROVED_READY",
+      "notes": "Disposal laptop eks-karyawan umur >5 tahun (telah lulus Blancco Data-Wipe)",
+      "created_at": "2026-12-07T02:08:13.269Z"
+    },
+    {
+      "id": "req-004",
+      "request_no": "DSP-2026-004",
+      "department_id": "dept-prod",
+      "requested_by": "usr-head-prod",
+      "approved_by_dept": "usr-head-prod",
+      "verified_by_asset": null,
+      "status": "WAITING_ASSET_VERIFICATION",
+      "notes": "Genset cadangan 150 KVA eks-gedung B siap diverifikasi Asset Officer",
+      "created_at": "2026-12-08T02:08:13.269Z"
+    }
+  ],
+  "auction_items": [
+    {
+      "id": "itm-101",
+      "disposal_request_id": "req-001",
+      "item_class": "MANAGED_ASSET",
+      "sub_category_code": "AST-VEH",
+      "asset_tag": "FA-VEH-2019-014",
+      "title": "Mobil Operasional Toyota Kijang Innova 2.0 G AT (2019)",
+      "description": "Kondisi mesin hidup terawat, transmisi matic normal, AC dingin, BPKB & STNK lengkap pajak hidup.",
+      "quantity": 1,
+      "uom": "UNIT",
+      "book_value_secret": 120000000,
+      "condition_grade": "Layak Jalan - Grade B+",
+      "data_wipe_status": "N_A",
+      "requires_b3_license": 0,
+      "specific_attributes": {
+        "nopol": "B 1842 PQX",
+        "tahun": 2019,
+        "odometer_km": "118.400 KM",
+        "status_surat_bpkb_stnk": "BPKB & STNK Asli Lengkap"
+      },
+      "storage_location": "Pool Kendaraan Head Office - Jakarta",
+      "status": "ASSIGNED_TO_LOT"
+    },
+    {
+      "id": "itm-102",
+      "disposal_request_id": "req-002",
+      "item_class": "SCRAP_ROSOK",
+      "sub_category_code": "SCR-NFR",
+      "asset_tag": null,
+      "title": "Barang Rosok Kabel & Kupasan Tembaga Eks-Panel Pabrik",
+      "description": "Campuran potongan busbar & kabel tembaga eks-peremajaan panel distribusi line 1-3. Dijual satuan Rp/KG dengan penimbangan aktual jembatan timbang.",
+      "quantity": 1800,
+      "uom": "KG",
+      "book_value_secret": 0,
+      "condition_grade": "Scrap Tembaga Kemurnian ±85%",
+      "data_wipe_status": "N_A",
+      "requires_b3_license": 0,
+      "specific_attributes": {
+        "jenis_logam": "Tembaga (Copper Busbar & Peeled Cable)",
+        "kemurnian_kupasan": "±85% Tembaga, ±15% Isolator PVC",
+        "estimasi_berat_kg": "1.800 KG (±15%)"
+      },
+      "storage_location": "Gudang Scrap Pabrik Cikarang - Blok S2",
+      "status": "ASSIGNED_TO_LOT"
+    },
+    {
+      "id": "itm-103",
+      "disposal_request_id": "req-003",
+      "item_class": "MANAGED_ASSET",
+      "sub_category_code": "AST-IT",
+      "asset_tag": "FA-IT-BATCH-2020",
+      "title": "Paket 12 Unit Laptop Bisnis Lenovo ThinkPad L14 & Dell Latitude",
+      "description": "10 unit nyala normal (baterai 60-75%), 2 unit minus LCD. Seluruh SSD telah di-sanitasi bersertifikat NIST 800-88.",
+      "quantity": 1,
+      "uom": "LOT",
+      "book_value_secret": 18000000,
+      "condition_grade": "Mixed Grade B/C (Data-Wiped)",
+      "data_wipe_status": "WIPED_CERTIFIED",
+      "requires_b3_license": 0,
+      "specific_attributes": {
+        "spesifikasi_utama": "Intel Core i5 Gen-10, RAM 8-16GB, SSD 256GB",
+        "serial_number_summary": "12 SN Terlampir di Berita Acara IT",
+        "sertifikat_data_wipe": "CERT-WIPE-IT-2026-099"
+      },
+      "storage_location": "Ruang Staging IT Lt. 3 - Head Office",
+      "status": "ASSIGNED_TO_LOT"
+    },
+    {
+      "id": "itm-104",
+      "disposal_request_id": "req-002",
+      "item_class": "SCRAP_ROSOK",
+      "sub_category_code": "SCR-B3",
+      "asset_tag": null,
+      "title": "Barang Rosok Aki Bekas Forklift & Drum Oli Pelumas Bekas (Limbah B3)",
+      "description": "Tumpukan aki timbal-asam bekas forklift & 8 drum oli hidrolik bekas. WAJIB memiliki Izin Resmi Pengumpul/Pemanfaat Limbah B3 KLHK.",
+      "quantity": 2400,
+      "uom": "KG",
+      "book_value_secret": 0,
+      "condition_grade": "Scrap B3 Terkemas Pallet & Drum Tertutup",
+      "data_wipe_status": "N_A",
+      "requires_b3_license": 1,
+      "specific_attributes": {
+        "kode_limbah_b3": "A102d (Aki Bekas) & B105d (Minya Pelumas Bekas)",
+        "jenis_izin_klhk_wajib": "Izin Pengumpul / Pemanfaat Limbah B3 Aktif",
+        "kemasan_penyimpanan": "TPS Limbah B3 Berizin Pabrik Cikarang"
+      },
+      "storage_location": "TPS Limbah B3 Pabrik Cikarang",
+      "status": "ASSIGNED_TO_LOT"
+    },
+    {
+      "id": "itm-105",
+      "disposal_request_id": "req-002",
+      "item_class": "SCRAP_ROSOK",
+      "sub_category_code": "SCR-FER",
+      "asset_tag": null,
+      "title": "Rosok Besi Konstruksi WF, Pipa Baja & Rak Gudang Rusak",
+      "description": "Besi tua hasil bongkaran kanopi & rak heavy-duty rusak. Dijual per KG mengikuti hasil jembatan timbang.",
+      "quantity": 8500,
+      "uom": "KG",
+      "book_value_secret": 0,
+      "condition_grade": "Scrap Besi Tebal Campur",
+      "data_wipe_status": "N_A",
+      "requires_b3_license": 0,
+      "specific_attributes": {
+        "estimasi_berat_kg": "8.500 KG",
+        "metode_timbang": "Jembatan Timbang Pabrik (Gross - Tare)",
+        "tingkat_karat_campuran": "Karat Permukaan Wajar, Non-Beton"
+      },
+      "storage_location": "Yard Terbuka Logistik Cikarang",
+      "status": "ASSIGNED_TO_LOT"
+    },
+    {
+      "id": "itm-106",
+      "disposal_request_id": "req-004",
+      "item_class": "MANAGED_ASSET",
+      "sub_category_code": "AST-MCH",
+      "asset_tag": "FA-MCH-2016-003",
+      "title": "Genset Silent Perkins 150 KVA Eks-Gedung Produksi B",
+      "description": "Mesin masih hidup perlu servis injektor, panel ATS termasuk. Pembongkaran dan crane ditanggung pemenang.",
+      "quantity": 1,
+      "uom": "UNIT",
+      "book_value_secret": 65000000,
+      "condition_grade": "Hidup Perlu Rekondisi Ringan",
+      "data_wipe_status": "N_A",
+      "requires_b3_license": 0,
+      "specific_attributes": {
+        "kapasitas_daya": "150 KVA / 3 Phase",
+        "tahun_perolehan": 2016,
+        "kewajiban_bongkar_mandiri": "Ya (Wajib APD & SIKA K3)"
+      },
+      "storage_location": "Power House Gedung B - Cikarang",
+      "status": "PENDING_APPROVAL"
+    }
+  ],
+  "auction_sessions": [
+    {
+      "id": "ses-2026-q4",
+      "session_code": "AUC-2026-Q4",
+      "title": "Lelang Terpadu Asset Manajemen & Barang Rosok Kuartal IV",
+      "description": "Sesi lelang resmi dengan mekanisme Sealed/Blind Highest-Bid. Nilai tawaran tertinggi terenkripsi dan hanya dapat dibuka oleh Admin Lelang.",
+      "aanwijzing_schedule": "Senin - Rabu, 09:00 - 15:00 WIB di Lokasi Gudang/Pool Masing-Masing Lot",
+      "bidding_open_at": "2026-12-07T02:08:13.269Z",
+      "bidding_close_at": "2026-12-10T02:08:13.269Z",
+      "bid_revision_policy": "ALLOW_BLIND_SELF_INCREASE",
+      "status": "BIDDING_OPEN",
+      "created_by": "usr-admin-01"
+    }
+  ],
+  "auction_lots": [
+    {
+      "id": "lot-101",
+      "session_id": "ses-2026-q4",
+      "lot_number": "LOT-101",
+      "lot_title": "Toyota Kijang Innova 2.0 G AT (2019) - Eks Operasional",
+      "description": "Kondisi mesin hidup terawat, transmisi matic normal, AC dingin, BPKB & STNK lengkap pajak hidup.",
+      "item_class": "MANAGED_ASSET",
+      "sub_category_code": "AST-VEH",
+      "item_ids": [
+        "itm-101"
+      ],
+      "department_id": "dept-ga",
+      "pricing_uom": "UNIT",
+      "estimated_qty": 1,
+      "floor_price": 135000000,
+      "reserve_price_secret": 148000000,
+      "floor_price_visibility": "SHOW_FLOOR_PRICE",
+      "deposit_amount": 10000000,
+      "eligible_bidder_type": "ALL",
+      "requires_b3_license": 0,
+      "bid_revision_policy": "ALLOW_BLIND_SELF_INCREASE",
+      "storage_location": "Pool Kendaraan Head Office - Jakarta",
+      "specific_attributes": {
+        "nopol": "B 1842 PQX",
+        "tahun": 2019,
+        "odometer_km": "118.400 KM",
+        "status_surat_bpkb_stnk": "BPKB & STNK Asli Lengkap"
+      },
+      "bidding_close_at": "2026-12-10T02:08:13.269Z",
+      "status": "BIDDING_OPEN"
+    },
+    {
+      "id": "lot-102",
+      "session_id": "ses-2026-q4",
+      "lot_number": "LOT-102",
+      "lot_title": "Rosok Kabel & Kupasan Tembaga Eks-Panel Pabrik (±1.800 KG)",
+      "description": "Campuran potongan busbar & kabel tembaga eks-peremajaan panel distribusi line 1-3. Dijual satuan Rp/KG dengan penimbangan aktual jembatan timbang.",
+      "item_class": "SCRAP_ROSOK",
+      "sub_category_code": "SCR-NFR",
+      "item_ids": [
+        "itm-102"
+      ],
+      "department_id": "dept-prod",
+      "pricing_uom": "KG",
+      "estimated_qty": 1800,
+      "floor_price": 85000,
+      "reserve_price_secret": 95000,
+      "floor_price_visibility": "SHOW_FLOOR_PRICE",
+      "deposit_amount": 15000000,
+      "eligible_bidder_type": "ALL",
+      "requires_b3_license": 0,
+      "bid_revision_policy": "ALLOW_BLIND_SELF_INCREASE",
+      "storage_location": "Gudang Scrap Pabrik Cikarang - Blok S2",
+      "specific_attributes": {
+        "jenis_logam": "Tembaga (Copper Busbar & Peeled Cable)",
+        "kemurnian_kupasan": "±85% Tembaga, ±15% Isolator PVC",
+        "estimasi_berat_kg": "1.800 KG (±15%)"
+      },
+      "bidding_close_at": "2026-12-10T02:08:13.269Z",
+      "status": "BIDDING_OPEN"
+    },
+    {
+      "id": "lot-103",
+      "session_id": "ses-2026-q4",
+      "lot_number": "LOT-103",
+      "lot_title": "Paket 12 Unit Laptop Bisnis ThinkPad & Dell (Certified Data-Wiped)",
+      "description": "10 unit nyala normal (baterai 60-75%), 2 unit minus LCD. Seluruh SSD telah di-sanitasi bersertifikat NIST 800-88.",
+      "item_class": "MANAGED_ASSET",
+      "sub_category_code": "AST-IT",
+      "item_ids": [
+        "itm-103"
+      ],
+      "department_id": "dept-it",
+      "pricing_uom": "LOT",
+      "estimated_qty": 1,
+      "floor_price": 24000000,
+      "reserve_price_secret": 28000000,
+      "floor_price_visibility": "HIDDEN_RESERVE_PRICE",
+      "deposit_amount": 2500000,
+      "eligible_bidder_type": "ALL",
+      "requires_b3_license": 0,
+      "bid_revision_policy": "ALLOW_BLIND_SELF_INCREASE",
+      "storage_location": "Ruang Staging IT Lt. 3 - Head Office",
+      "specific_attributes": {
+        "spesifikasi_utama": "Intel Core i5 Gen-10, RAM 8-16GB, SSD 256GB",
+        "serial_number_summary": "12 SN Terlampir di Berita Acara IT",
+        "sertifikat_data_wipe": "CERT-WIPE-IT-2026-099"
+      },
+      "bidding_close_at": "2026-12-10T02:08:13.269Z",
+      "status": "BIDDING_OPEN"
+    },
+    {
+      "id": "lot-104",
+      "session_id": "ses-2026-q4",
+      "lot_number": "LOT-104",
+      "lot_title": "Rosok Aki Bekas Forklift & Oli Industri B3 (±2.400 KG - Wajib Izin B3)",
+      "description": "Tumpukan aki timbal-asam bekas forklift & 8 drum oli hidrolik bekas. WAJIB memiliki Izin Resmi Pengumpul/Pemanfaat Limbah B3 KLHK.",
+      "item_class": "SCRAP_ROSOK",
+      "sub_category_code": "SCR-B3",
+      "item_ids": [
+        "itm-104"
+      ],
+      "department_id": "dept-prod",
+      "pricing_uom": "KG",
+      "estimated_qty": 2400,
+      "floor_price": 12500,
+      "reserve_price_secret": 14000,
+      "floor_price_visibility": "SHOW_FLOOR_PRICE",
+      "deposit_amount": 5000000,
+      "eligible_bidder_type": "CORPORATE_ONLY",
+      "requires_b3_license": 1,
+      "bid_revision_policy": "SINGLE_FINAL_BID",
+      "storage_location": "TPS Limbah B3 Pabrik Cikarang",
+      "specific_attributes": {
+        "kode_limbah_b3": "A102d (Aki Bekas) & B105d (Minya Pelumas Bekas)",
+        "jenis_izin_klhk_wajib": "Izin Pengumpul / Pemanfaat Limbah B3 Aktif",
+        "kemasan_penyimpanan": "TPS Limbah B3 Berizin Pabrik Cikarang"
+      },
+      "bidding_close_at": "2026-12-10T02:08:13.269Z",
+      "status": "BIDDING_OPEN"
+    },
+    {
+      "id": "lot-105",
+      "session_id": "ses-2026-q4",
+      "lot_number": "LOT-105",
+      "lot_title": "Rosok Besi Konstruksi WF & Rak Gudang Rusak (±8.500 KG) [Siap Buka Bid Admin]",
+      "description": "Besi tua hasil bongkaran kanopi & rak heavy-duty rusak. Dijual per KG mengikuti hasil jembatan timbang.",
+      "item_class": "SCRAP_ROSOK",
+      "sub_category_code": "SCR-FER",
+      "item_ids": [
+        "itm-105"
+      ],
+      "department_id": "dept-prod",
+      "pricing_uom": "KG",
+      "estimated_qty": 8500,
+      "floor_price": 5500,
+      "reserve_price_secret": 6200,
+      "floor_price_visibility": "SHOW_FLOOR_PRICE",
+      "deposit_amount": 5000000,
+      "eligible_bidder_type": "ALL",
+      "requires_b3_license": 0,
+      "bid_revision_policy": "ALLOW_BLIND_SELF_INCREASE",
+      "storage_location": "Yard Terbuka Logistik Cikarang",
+      "specific_attributes": {
+        "estimasi_berat_kg": "8.500 KG",
+        "metode_timbang": "Jembatan Timbang Pabrik (Gross - Tare)",
+        "tingkat_karat_campuran": "Karat Permukaan Wajar, Non-Beton"
+      },
+      "bidding_close_at": "2026-12-08T01:08:13.269Z",
+      "status": "BIDDING_CLOSED"
+    }
+  ],
+  "aanwijzing_bookings": [],
+  "lot_registrations": [
+    {
+      "id": "reg-101-budi",
+      "lot_id": "lot-101",
+      "bidder_user_id": "usr-bid-ind1",
+      "va_number": "8801900101003",
+      "deposit_required": 10000000,
+      "deposit_paid": 10000000,
+      "payment_ref": "TRF-BRI-99201",
+      "eligibility_status": "ELIGIBLE",
+      "verified_by": "usr-fin-01",
+      "verified_at": "2026-12-07T02:08:13.269Z"
+    },
+    {
+      "id": "reg-101-corp1",
+      "lot_id": "lot-101",
+      "bidder_user_id": "usr-bid-corp1",
+      "va_number": "8801900101001",
+      "deposit_required": 10000000,
+      "deposit_paid": 10000000,
+      "payment_ref": "TRF-MDR-77102",
+      "eligibility_status": "ELIGIBLE",
+      "verified_by": "usr-fin-01",
+      "verified_at": "2026-12-07T02:08:13.269Z"
+    },
+    {
+      "id": "reg-102-corp1",
+      "lot_id": "lot-102",
+      "bidder_user_id": "usr-bid-corp1",
+      "va_number": "8801900102001",
+      "deposit_required": 15000000,
+      "deposit_paid": 15000000,
+      "payment_ref": "TRF-MDR-77109",
+      "eligibility_status": "ELIGIBLE",
+      "verified_by": "usr-fin-01",
+      "verified_at": "2026-12-07T02:08:13.269Z"
+    },
+    {
+      "id": "reg-102-corp2",
+      "lot_id": "lot-102",
+      "bidder_user_id": "usr-bid-corp2",
+      "va_number": "8801900102002",
+      "deposit_required": 15000000,
+      "deposit_paid": 15000000,
+      "payment_ref": "TRF-BCA-55210",
+      "eligibility_status": "ELIGIBLE",
+      "verified_by": "usr-fin-01",
+      "verified_at": "2026-12-07T02:08:13.269Z"
+    },
+    {
+      "id": "reg-104-corp1",
+      "lot_id": "lot-104",
+      "bidder_user_id": "usr-bid-corp1",
+      "va_number": "8801900104001",
+      "deposit_required": 5000000,
+      "deposit_paid": 5000000,
+      "payment_ref": "TRF-MDR-77155",
+      "eligibility_status": "ELIGIBLE",
+      "verified_by": "usr-fin-01",
+      "verified_at": "2026-12-07T02:08:13.269Z"
+    },
+    {
+      "id": "reg-105-corp1",
+      "lot_id": "lot-105",
+      "bidder_user_id": "usr-bid-corp1",
+      "va_number": "8801900105001",
+      "deposit_required": 5000000,
+      "deposit_paid": 5000000,
+      "payment_ref": "TRF-MDR-60001",
+      "eligibility_status": "ELIGIBLE",
+      "verified_by": "usr-fin-01",
+      "verified_at": "2026-12-07T02:08:13.269Z"
+    },
+    {
+      "id": "reg-105-corp2",
+      "lot_id": "lot-105",
+      "bidder_user_id": "usr-bid-corp2",
+      "va_number": "8801900105002",
+      "deposit_required": 5000000,
+      "deposit_paid": 5000000,
+      "payment_ref": "TRF-BCA-60002",
+      "eligibility_status": "ELIGIBLE",
+      "verified_by": "usr-fin-01",
+      "verified_at": "2026-12-07T02:08:13.269Z"
+    },
+    {
+      "id": "reg-105-budi",
+      "lot_id": "lot-105",
+      "bidder_user_id": "usr-bid-ind1",
+      "va_number": "8801900105003",
+      "deposit_required": 5000000,
+      "deposit_paid": 5000000,
+      "payment_ref": "TRF-BRI-60003",
+      "eligibility_status": "ELIGIBLE",
+      "verified_by": "usr-fin-01",
+      "verified_at": "2026-12-07T02:08:13.269Z"
+    }
+  ],
+  "sealed_bids": [
+    {
+      "id": "bid-seed-101-a",
+      "lot_id": "lot-101",
+      "bidder_user_id": "usr-bid-corp1",
+      "revision_no": 1,
+      "bid_amount_ciphertext": "04fba4454701e3c0ca1912497c49ebae527b2af9",
+      "encryption_iv": "95f945c3e25234c4072b02b4",
+      "encryption_auth_tag": "83a06723471376e153cb93dc8ce33aec",
+      "bid_receipt_hash": "3fc8c0a5b5fe8bfb6f1f94d25eff278ce028a2e0acfdc1c7f27ab071889e589d",
+      "is_latest_for_bidder": 1,
+      "client_ip": "203.142.77.10",
+      "server_received_at": "2026-12-08T00:08:13.269Z"
+    },
+    {
+      "id": "bid-seed-105-a",
+      "lot_id": "lot-105",
+      "bidder_user_id": "usr-bid-ind1",
+      "revision_no": 1,
+      "bid_amount_ciphertext": "bb1aa7af43ff7d5a2c7063e69e0e9a",
+      "encryption_iv": "ca34e7afb8676ecd191ad7ef",
+      "encryption_auth_tag": "42d64e84dc1d2b7ffd390e020f4df425",
+      "bid_receipt_hash": "11d8e9e4a32cffc4749dc29d3f447f90a591adca65a97979739407f2279cd8ae",
+      "is_latest_for_bidder": 1,
+      "client_ip": "114.122.10.55",
+      "server_received_at": "2026-12-07T23:08:13.269Z"
+    },
+    {
+      "id": "bid-seed-105-b",
+      "lot_id": "lot-105",
+      "bidder_user_id": "usr-bid-corp2",
+      "revision_no": 1,
+      "bid_amount_ciphertext": "04a5a2bb55b153b9675495f3fa594b",
+      "encryption_iv": "eac2b51133439ab8a8342180",
+      "encryption_auth_tag": "a60937b540ef54ff9b35ccae36b4f233",
+      "bid_receipt_hash": "e977d8f314e41f76758c1e30372f1cc5c1a7905243f5e4a2cfc2d27ae07d68e7",
+      "is_latest_for_bidder": 1,
+      "client_ip": "182.253.44.19",
+      "server_received_at": "2026-12-07T23:38:13.269Z"
+    },
+    {
+      "id": "bid-seed-105-c",
+      "lot_id": "lot-105",
+      "bidder_user_id": "usr-bid-corp1",
+      "revision_no": 1,
+      "bid_amount_ciphertext": "0bd1a202c35f4b5e60cceda72cff2d",
+      "encryption_iv": "ba351171b94b99658c6e5105",
+      "encryption_auth_tag": "b53aaf5acaa200a2e15df249f1dedc1f",
+      "bid_receipt_hash": "034eb14325723eaf33e772bdc311d81fd9e5eb81dfb31723e754112321ead326",
+      "is_latest_for_bidder": 1,
+      "client_ip": "203.142.77.10",
+      "server_received_at": "2026-12-08T00:33:13.269Z"
+    }
+  ],
+  "bid_opening_ceremonies": [],
+  "winner_awards": [],
+  "weighbridge_tickets": [],
+  "immutable_audit_logs": [
+    {
+      "id": 1,
+      "event_category": "SYSTEM",
+      "event_action": "INITIALIZE_SEALED_AUCTION_VAULT",
+      "actor_user_id": "usr-admin-01",
+      "actor_role": "AUCTION_ADMIN",
+      "target_entity": "AUCTION_SESSION",
+      "target_id": "ses-2026-q4",
+      "metadata_json": "{\"note\":\"Inisiasi sesi lelang terenkripsi AES-256-GCM\"}",
+      "ip_address": "127.0.0.1",
+      "created_at": "2026-12-08T02:08:13.269Z",
+      "prev_log_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "current_log_hash": "c74d645353de21186d39f213ddc2608a3e6817a060acbe47cd41501a43219f6f"
+    },
+    {
+      "id": 2,
+      "event_category": "AUTH",
+      "event_action": "USER_LOGIN",
+      "actor_user_id": "usr-admin-01",
+      "actor_role": "AUCTION_ADMIN",
+      "target_entity": "USER",
+      "target_id": "usr-admin-01",
+      "metadata_json": "{\"email\":\"admin@lelang-corp.id\"}",
+      "ip_address": "::1",
+      "created_at": "2026-12-08T02:24:39.057Z",
+      "prev_log_hash": "c74d645353de21186d39f213ddc2608a3e6817a060acbe47cd41501a43219f6f",
+      "current_log_hash": "31f0525f80255cebc51a1503d1c9c029dc0ab4594e41ee1989a9ab087e7e1013"
+    },
+    {
+      "id": 3,
+      "event_category": "AUTH",
+      "event_action": "USER_LOGIN",
+      "actor_user_id": "usr-bid-ind1",
+      "actor_role": "BIDDER_INDIVIDUAL",
+      "target_entity": "USER",
+      "target_id": "usr-bid-ind1",
+      "metadata_json": "{\"email\":\"budi.pelelang@gmail.com\"}",
+      "ip_address": "::1",
+      "created_at": "2026-12-08T02:24:47.460Z",
+      "prev_log_hash": "31f0525f80255cebc51a1503d1c9c029dc0ab4594e41ee1989a9ab087e7e1013",
+      "current_log_hash": "76a2b6a4cc8e1d0e9a21a3aabeb4f0a082aca1460238bbc07e576a29b34181bc"
+    },
+    {
+      "id": 4,
+      "event_category": "AUTH",
+      "event_action": "USER_LOGIN",
+      "actor_user_id": "usr-dept-it",
+      "actor_role": "DEPT_USER",
+      "target_entity": "USER",
+      "target_id": "usr-dept-it",
+      "metadata_json": "{\"email\":\"staf.it@lelang-corp.id\"}",
+      "ip_address": "::1",
+      "created_at": "2026-12-08T02:25:23.454Z",
+      "prev_log_hash": "76a2b6a4cc8e1d0e9a21a3aabeb4f0a082aca1460238bbc07e576a29b34181bc",
+      "current_log_hash": "74d46e64212afe9cb9bdbcd038aeb88b8b6ec64e92510f54dafbaf7522d58104"
+    }
+  ]
+}

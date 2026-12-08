@@ -1,0 +1,20 @@
+# AI Agentic Framework v0.9 - Git Ignore Rules
+# Profil lokal pengguna (HITL)
+USER.md
+
+# Folder standar inisiasi framework (otomatis diabaikan pasca-wizard)
+.ai.framework/
+
+# Mode Multi-User: konfigurasi agen lokal tidak saling menimpa
+.agents/*
+
+# OS & Editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+node_modules/
+.env
+.env.*

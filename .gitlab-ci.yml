@@ -1,0 +1,24 @@
+stages:
+  - validate
+  - test
+
+variables:
+  FRAMEWORK_VERSION: "v0.9"
+
+validate:framework-standards:
+  stage: validate
+  script:
+    - echo "Validasi Kepatuhan AI Agentic Framework $FRAMEWORK_VERSION..."
+    - test -f README.md || (echo "README.md wajib ada!" && exit 1)
+    - |
+      if [ -d ".ai.framework" ]; then
+        echo "Repositori dalam tahap pra-inisiasi."
+        test -f .ai.framework/AI-FRAMEWORK.md || exit 1
+        test -f .ai.framework/WIZARD-QUESTIONS.md || exit 1
+      elif [ -d ".agents" ]; then
+        echo "Repositori telah terinisiasi pasca-wizard."
+        test -f AGENTS.md || exit 1
+        test -f .agents/AGENT.md || exit 1
+        test -f .agents/SOUL.md || exit 1
+      fi
+    - echo "Validasi struktur framework v0.9 sukses."

@@ -1,0 +1,13 @@
+{
+  "name": "enterprise-asset-scrap-blind-auction",
+  "version": "1.0.0",
+  "description": "Platform Website Lelang Asset Manajemen & Barang Rosok dengan Mekanisme Sealed/Blind Highest-Bid (Admin-Only Bid Opening)",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/auction.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

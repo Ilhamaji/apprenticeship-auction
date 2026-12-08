@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Lelang Asset Manajemen & Barang Rosok — Sealed Blind-Bid Platform</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Bar Simulasi Cepat Multi-Role (Untuk Kemudahan Pengujian HITL / UAT) -->
+  <div class="demo-bar">
+    <div class="demo-bar-inner">
+      <span class="demo-label">⚡ Quick Switch Akun Uji:</span>
+      <button class="chip-btn chip-admin" data-quick-login="admin@lelang-corp.id|Admin123!">🔐 Admin Lelang (PIN: 246810)</button>
+      <button class="chip-btn chip-bidder" data-quick-login="budi.pelelang@gmail.com|Bidder123!">👤 Bidder Individu (Budi)</button>
+      <button class="chip-btn chip-bidder" data-quick-login="direktur@logamjaya.co.id|Bidder123!">🏭 Vendor Rosok + Izin B3 (PT Logam Jaya)</button>
+      <button class="chip-btn chip-bidder" data-quick-login="owner@majubersama.co.id|Bidder123!">🚛 Vendor Rosok Non-B3 (CV Maju)</button>
+      <button class="chip-btn chip-internal" data-quick-login="staf.it@lelang-corp.id|Internal123!">💻 Internal Dept IT</button>
+      <button class="chip-btn chip-internal" data-quick-login="head.prod@lelang-corp.id|Internal123!">⚙️ Kepala Dept Produksi</button>
+      <button class="chip-btn chip-internal" data-quick-login="asset@lelang-corp.id|Internal123!">📋 Asset Mgmt</button>
+      <button class="chip-btn chip-internal" data-quick-login="finance@lelang-corp.id|Internal123!">💳 Finance</button>
+    </div>
+  </div>
+
+  <!-- Header Utama -->
+  <header class="app-header">
+    <div class="container header-grid">
+      <div>
+        <div class="brand-badge">SEALED / BLIND HIGHEST-BID AUCTION SYSTEM</div>
+        <h1>Platform Lelang Asset Manajemen &amp; Barang Rosok</h1>
+        <p class="subtitle">
+          Penawaran terenkripsi <strong>AES-256-GCM</strong> — Nominal bid tertinggi tidak terlihat oleh para bidder &amp; hanya dapat dibuka oleh <strong>Admin Lelang</strong>.
+        </p>
+      </div>
+      <div class="session-panel" id="sessionPanel">
+        <!-- Dirender dinamis oleh app.js -->
+      </div>
+    </div>
+  </header>
+
+  <!-- Navigasi Tab Dinamis Berdasarkan Role -->
+  <nav class="nav-tabs-bar">
+    <div class="container nav-tabs" id="navTabs">
+      <button class="tab-btn active" data-tab="catalog">📦 Katalog &amp; Pasang Harga (Blind Bid)</button>
+      <button class="tab-btn" data-tab="taxonomy">🗂️ Modul Kategori Asset &amp; Rosok</button>
+      <button class="tab-btn" data-tab="internal" id="tabBtnInternal">🏢 Internal Dept &amp; Asset Mgmt</button>
+      <button class="tab-btn" data-tab="settlement" id="tabBtnSettlement">⚖️ Deposit, Timbangan Rosok &amp; BAST</button>
+      <button class="tab-btn" data-tab="admin" id="tabBtnAdmin">🔐 Ruang Admin (Buka Bid Tertinggi &amp; Audit)</button>
+      <button class="tab-btn" data-tab="auth" id="tabBtnAuth">🔑 Login / Daftar Pelelang</button>
+    </div>
+  </nav>
+
+  <!-- Notifikasi Toast -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <main class="container main-content">
+    <!-- TAB 1: KATALOG & PASANG HARGA TERKUNCI -->
+    <section id="tab-catalog" class="tab-pane active">
+      <div class="security-banner">
+        <div>
+          <strong>🛡️ Proteksi Blind Highest-Bid Aktif:</strong>
+          Peserta yang belum maupun yang <u>sudah memasang harga</u> hanya dapat melihat tawaran pribadinya sendiri. Tidak ada tampilan harga tertinggi sementara, tidak ada ranking publik, dan tidak ada notifikasi <em>outbid</em>.
+        </div>
+        <div class="clock-box" id="serverClockBox">Waktu Server: Memuat...</div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="filter-group">
+          <label>Kelompok Objek:</label>
+          <select id="filterClass">
+            <option value="">Semua (Asset Manajemen &amp; Barang Rosok)</option>
+            <option value="MANAGED_ASSET">Asset Manajemen (Kendaraan, TI, Mesin, Furnitur)</option>
+            <option value="SCRAP_ROSOK">Barang Rosok / Scrap (Logam, Tembaga, E-Waste, B3)</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label>Sub-Modul Kategori:</label>
+          <select id="filterSubCat">
+            <option value="">Semua Sub-Kategori</option>
+          </select>
+        </div>
+        <button class="btn btn-outline" id="btnRefreshCatalog">🔄 Muat Ulang Katalog</button>
+      </div>
+
+      <div id="lotsGrid" class="lots-grid"></div>
+    </section>
+
+    <!-- TAB 2: REFERENSI MODUL ASSET & BARANG ROSOK YANG DILELANG -->
+    <section id="tab-taxonomy" class="tab-pane">
+      <div class="section-head">
+        <h2>Katalog Modul Objek yang Dilelang (Asset Manajemen vs Barang Rosok)</h2>
+        <p>Klasifikasi standar objek lelang beserta satuan harga, syarat sanitasi data TI, dan filter lisensi limbah B3.</p>
+      </div>
+      <div id="taxonomyContainer" class="two-col-grid"></div>
+    </section>
+
+    <!-- TAB 3: PORTAL INTERNAL DEPARTMENT & ASSET MANAGEMENT -->
+    <section id="tab-internal" class="tab-pane">
+      <div class="two-col-asymmetric">
+        <div class="card">
+          <h3>➕ Pengajuan Disposal Asset / Barang Rosok Baru</h3>
+          <p class="muted">Digunakan oleh User Internal Department untuk mendaftarkan aset tidak terpakai atau barang rosok departemennya.</p>
+          <form id="formCreateDisposal" class="stack-form">
+            <label>Sub-Kategori Objek
+              <select id="dispSubCat" required></select>
+            </label>
+            <label>Nama / Judul Aset atau Barang Rosok
+              <input type="text" id="dispTitle" placeholder="Cth: Forklift Diesel 3 Ton / Scrap Aluminium Pabrik" required />
+            </label>
+            <div class="row-2">
+              <label>Nomor Register Aset (Asset Tag)
+                <input type="text" id="dispAssetTag" placeholder="Kosongkan jika Barang Rosok" />
+              </label>
+              <label>Nilai Buku Internal (Rahasia IDR)
+                <input type="number" id="dispBookValue" value="0" min="0" />
+              </label>
+            </div>
+            <div class="row-2">
+              <label>Kuantitas / Estimasi Berat
+                <input type="number" id="dispQty" value="1" min="0.1" step="any" required />
+              </label>
+              <label>Satuan (UOM)
+                <select id="dispUom">
+                  <option value="UNIT">UNIT</option>
+                  <option value="LOT">LOT (Borongan)</option>
+                  <option value="KG">KG (Timbangan)</option>
+                  <option value="TON">TON</option>
+                  <option value="PCS">PCS</option>
+                </select>
+              </label>
+            </div>
+            <div class="row-2">
+              <label>Status Sanitasi Data (Khusus Perangkat TI)
+                <select id="dispDataWipe">
+                  <option value="N_A">Tidak Berlaku (Non-IT)</option>
+                  <option value="PENDING">Belum Wipe (Pending)</option>
+                  <option value="WIPED_CERTIFIED">WIPED_CERTIFIED (Lulus Sanitasi)</option>
+                </select>
+              </label>
+              <label>Grade / Kondisi Fisik
+                <input type="text" id="dispGrade" value="As-Is Where-Is" required />
+              </label>
+            </div>
+            <label>Lokasi Penyimpanan Fisik (Untuk Aanwijzing)
+              <input type="text" id="dispLocation" placeholder="Cth: Gudang Scrap Blok C - Cikarang" required />
+            </label>
+            <label>Deskripsi Rinci &amp; Keterangan Kondisi
+              <textarea id="dispDesc" rows="3" placeholder="Jelaskan kelengkapan surat, kemurnian material rosok, atau syarat angkut..."></textarea>
+            </label>
+            <button type="submit" class="btn btn-primary">Kirim Pengajuan Disposal Departemen</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>📋 Pipeline Aset &amp; Barang Rosok Internal</h3>
+          <p class="muted">Alur: <code>Pengajuan Dept</code> &rarr; <code>Approve Kepala Dept</code> &rarr; <code>Verifikasi Asset Mgmt</code> &rarr; <code>Tayang Lot Lelang</code>.</p>
+          <div id="internalItemsList" class="table-wrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: DEPOSIT, TIMBANGAN JEMBATAN ROSOK & SERAH TERIMA (BAST) -->
+    <section id="tab-settlement" class="tab-pane">
+      <div class="card mb-20">
+        <div class="flex-between">
+          <div>
+            <h3>💳 Meja Verifikasi Uang Jaminan (Deposit) &amp; Refund Peserta Kalah</h3>
+            <p class="muted">Dikelola oleh Finance Officer / Admin Lelang.</p>
+          </div>
+          <button class="btn btn-secondary" id="btnBatchRefund">💸 Proses Batch Refund Peserta Kalah</button>
+        </div>
+        <div id="depositsTableWrap" class="table-wrap"></div>
+      </div>
+
+      <div class="card">
+        <h3>⚖️ Penyelesaian Pemenang, Rekonsiliasi Timbangan Rosok (KG) &amp; BAST</h3>
+        <p class="muted">Untuk barang rosok satuan berat (<code>KG</code>/<code>TON</code>), PIC Gudang/Dept menginput berat Jembatan Timbang (Gross - Tare) untuk menghitung tagihan aktual sebelum Finance mengonfirmasi pelunasan dan menerbitkan BAST.</p>
+        <div id="awardsTableWrap" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: RUANG EKSKLUSIF ADMIN LELANG (BUKA BID TERTINGGI, KYC & AUDIT) -->
+    <section id="tab-admin" class="tab-pane">
+      <div class="card admin-vault-card mb-20">
+        <h3>🔐 Ruang Pembukaan Kotak Penawaran (Admin-Only Bid Opening Room)</h3>
+        <p class="muted">
+          Hanya <strong>AUCTION_ADMIN</strong> dengan verifikasi <strong>PIN Step-Up (`246810`)</strong> yang dapat mendekripsi dan melihat <strong>Bid Tertinggi</strong> beserta peringkat penawar. Setiap pembukaan dicatat permanen dalam rantai hash <code>SHA-256</code>.
+        </p>
+        <div id="adminLotsVaultWrap" class="table-wrap"></div>
+      </div>
+
+      <!-- Hasil Dekripsi Pembukaan Bid Tertinggi -->
+      <div id="openedBidResultCard" class="card highlight-result-card mb-20 hidden"></div>
+
+      <div class="two-col-grid mb-20">
+        <div class="card">
+          <h3>🪪 Verifikasi KYC &amp; Lisensi B3 Calon Pelelang</h3>
+          <div id="adminBiddersWrap" class="table-wrap"></div>
+        </div>
+        <div class="card">
+          <h3>📊 Ringkasan Realisasi Likuidasi per Departemen</h3>
+          <div id="execReportWrap" class="table-wrap"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="flex-between">
+          <div>
+            <h3>📜 Immutable Hash-Chained Audit Trail (MOD-06)</h3>
+            <p class="muted">Mencatat seluruh pembukaan bid oleh Admin, percobaan akses ilegal, dan transaksi kritis.</p>
+          </div>
+          <span id="auditIntegrityBadge" class="badge badge-success">Memeriksa Hash-Chain...</span>
+        </div>
+        <div id="auditLogsWrap" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- TAB 6: LOGIN & REGISTRASI CALON PELELANG BARU -->
+    <section id="tab-auth" class="tab-pane">
+      <div class="two-col-grid">
+        <div class="card">
+          <h3>🔑 Login Pengguna (Internal Dept / Admin / Bidder)</h3>
+          <form id="formLogin" class="stack-form">
+            <label>Email
+              <input type="email" id="loginEmail" placeholder="admin@lelang-corp.id" required />
+            </label>
+            <label>Password
+              <input type="password" id="loginPassword" placeholder="••••••••" required />
+            </label>
+            <button type="submit" class="btn btn-primary">Masuk ke Portal</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>📝 Registrasi Calon Pelelang Baru (Individu / Vendor Rosok)</h3>
+          <form id="formRegisterBidder" class="stack-form">
+            <div class="row-2">
+              <label>Kategori Pelelang
+                <select id="regCategory">
+                  <option value="INDIVIDUAL">Perorangan (Individu)</option>
+                  <option value="CORPORATE">Badan Usaha / Vendor Rosok (PT/CV)</option>
+                </select>
+              </label>
+              <label>Nama Lengkap / PIC
+                <input type="text" id="regName" placeholder="Nama Sesuai KTP" required />
+              </label>
+            </div>
+            <div class="row-2">
+              <label>Email
+                <input type="email" id="regEmail" placeholder="vendor@perusahaan.co.id" required />
+              </label>
+              <label>No. WhatsApp / HP
+                <input type="text" id="regPhone" placeholder="0812..." required />
+              </label>
+            </div>
+            <div class="row-2">
+              <label>Password
+                <input type="password" id="regPassword" placeholder="Min. 6 karakter" required />
+              </label>
+              <label>Nama Perusahaan (Jika PT/CV)
+                <input type="text" id="regCompany" placeholder="PT / CV ..." />
+              </label>
+            </div>
+            <div class="row-2">
+              <label>NIK (16 Digit) atau NIB Usaha
+                <input type="text" id="regIdentity" placeholder="NIK / NIB" required />
+              </label>
+              <label>Nomor Izin Limbah B3 KLHK (Opsional)
+                <input type="text" id="regB3No" placeholder="Isi jika penawar Aki/Oli B3" />
+              </label>
+            </div>
+            <div class="row-2">
+              <label>Nama Bank (Untuk Refund Deposit)
+                <input type="text" id="regBankName" placeholder="Mandiri / BCA / BRI" required />
+              </label>
+              <label>Nomor Rekening
+                <input type="text" id="regBankNo" placeholder="Nomor Rekening" required />
+              </label>
+            </div>
+            <button type="submit" class="btn btn-secondary">Daftar Sebagai Calon Pelelang</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Dinamis (Untuk Buka Bid PIN Admin, Rakit Lot, & Input Timbangan) -->
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div class="modal-box" id="modalContent"></div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
