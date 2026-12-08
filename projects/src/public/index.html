@@ -3,251 +3,500 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>E-Lelang Asset Manajemen & Barang Rosok — Sealed Blind-Bid Platform</title>
+  <title>E-Lelang Write-Off Deadstock 2026 &amp; Asset Manajemen — Zero-Knowledge Platform</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <!-- Bar Simulasi Cepat Multi-Role (Untuk Kemudahan Pengujian HITL / UAT) -->
+  <!-- Quick Switch Multi-Role Bar (Untuk UAT & Simulasi Alur Lintas Dept) -->
   <div class="demo-bar">
     <div class="demo-bar-inner">
-      <span class="demo-label">⚡ Quick Switch Akun Uji:</span>
-      <button class="chip-btn chip-admin" data-quick-login="admin@lelang-corp.id|Admin123!">🔐 Admin Lelang (PIN: 246810)</button>
-      <button class="chip-btn chip-bidder" data-quick-login="budi.pelelang@gmail.com|Bidder123!">👤 Bidder Individu (Budi)</button>
-      <button class="chip-btn chip-bidder" data-quick-login="direktur@logamjaya.co.id|Bidder123!">🏭 Vendor Rosok + Izin B3 (PT Logam Jaya)</button>
-      <button class="chip-btn chip-bidder" data-quick-login="owner@majubersama.co.id|Bidder123!">🚛 Vendor Rosok Non-B3 (CV Maju)</button>
-      <button class="chip-btn chip-internal" data-quick-login="staf.it@lelang-corp.id|Internal123!">💻 Internal Dept IT</button>
-      <button class="chip-btn chip-internal" data-quick-login="head.prod@lelang-corp.id|Internal123!">⚙️ Kepala Dept Produksi</button>
-      <button class="chip-btn chip-internal" data-quick-login="asset@lelang-corp.id|Internal123!">📋 Asset Mgmt</button>
-      <button class="chip-btn chip-internal" data-quick-login="finance@lelang-corp.id|Internal123!">💳 Finance</button>
+      <span class="demo-label">Quick Switch Akun Uji:</span>
+      <button class="chip-btn chip-admin" data-quick-login="admin@lelang-corp.id|Admin123!">Admin &amp; IT Security (PIN: 246810)</button>
+      <button class="chip-btn chip-internal" data-quick-login="scm@lelang-corp.id|Internal123!">SCM Koordinator</button>
+      <button class="chip-btn chip-internal" data-quick-login="ga@lelang-corp.id|Internal123!">GA Survei &amp; Timbangan</button>
+      <button class="chip-btn chip-internal" data-quick-login="finance@lelang-corp.id|Internal123!">Finance</button>
+      <button class="chip-btn chip-internal" data-quick-login="asset@lelang-corp.id|Internal123!">Asset Mgmt</button>
+      <button class="chip-btn chip-loa" data-quick-login="manager@lelang-corp.id|Internal123!">LOA Manager</button>
+      <button class="chip-btn chip-loa" data-quick-login="gm@lelang-corp.id|Internal123!">LOA GM</button>
+      <button class="chip-btn chip-loa" data-quick-login="direksi@lelang-corp.id|Internal123!">LOA Direksi/MD</button>
+      <button class="chip-btn chip-bidder" data-quick-login="direktur@logamjaya.co.id|Bidder123!">Buyer Korporasi + B3 (PT Logam Jaya)</button>
+      <button class="chip-btn chip-bidder" data-quick-login="owner@majubersama.co.id|Bidder123!">Buyer Non-B3 (CV Maju)</button>
+      <button class="chip-btn chip-bidder" data-quick-login="budi.pelelang@gmail.com|Bidder123!">Buyer Perorangan (Budi)</button>
+      <button class="chip-btn chip-supplier" data-quick-login="kontraktor@bangunprima.co.id|Bidder123!">Supplier/Kontraktor (Tender)</button>
     </div>
   </div>
 
-  <!-- Header Utama -->
+  <!-- Editorial Header -->
   <header class="app-header">
     <div class="container header-grid">
-      <div>
-        <div class="brand-badge">SEALED / BLIND HIGHEST-BID AUCTION SYSTEM</div>
-        <h1>Platform Lelang Asset Manajemen &amp; Barang Rosok</h1>
-        <p class="subtitle">
-          Penawaran terenkripsi <strong>AES-256-GCM</strong> — Nominal bid tertinggi tidak terlihat oleh para bidder &amp; hanya dapat dibuka oleh <strong>Admin Lelang</strong>.
-        </p>
+      <div class="brand-row">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 13-7.5 7.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L11 10"/><path d="m16 16 6-6"/><path d="m8 8 6-6"/><path d="m9 7 8 8"/><path d="m21 11-8-8"/></svg>
+        </div>
+        <div>
+          <div class="brand-kicker">Lelang Terpadu &amp; Eksekusi Write-Off Deadstock 2026</div>
+          <h1>Portal Lelang Aset, Deadstock &amp; Barang Rosok</h1>
+          <p class="subtitle">
+            Enkripsi <strong>Zero-Knowledge AES-256-GCM</strong> — Nilai bid tersembunyi dari internal maupun admin hingga jadwal <strong>Pembukaan Harga Bersama</strong>.
+          </p>
+        </div>
       </div>
-      <div class="session-panel" id="sessionPanel">
-        <!-- Dirender dinamis oleh app.js -->
-      </div>
+      <div class="session-panel" id="sessionPanel"></div>
     </div>
   </header>
 
-  <!-- Navigasi Tab Dinamis Berdasarkan Role -->
+  <!-- Navigasi Tab Dinamis -->
   <nav class="nav-tabs-bar">
     <div class="container nav-tabs" id="navTabs">
-      <button class="tab-btn active" data-tab="catalog">📦 Katalog &amp; Pasang Harga (Blind Bid)</button>
-      <button class="tab-btn" data-tab="taxonomy">🗂️ Modul Kategori Asset &amp; Rosok</button>
-      <button class="tab-btn" data-tab="internal" id="tabBtnInternal">🏢 Internal Dept &amp; Asset Mgmt</button>
-      <button class="tab-btn" data-tab="settlement" id="tabBtnSettlement">⚖️ Deposit, Timbangan Rosok &amp; BAST</button>
-      <button class="tab-btn" data-tab="admin" id="tabBtnAdmin">🔐 Ruang Admin (Buka Bid Tertinggi &amp; Audit)</button>
-      <button class="tab-btn" data-tab="auth" id="tabBtnAuth">🔑 Login / Daftar Pelelang</button>
+      <button class="tab-btn active" data-tab="catalog" data-hover-toast="Katalog lot terbuka, booking survei GA, setor jaminan &amp; live sealed bid AES-256">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        <span>Katalog</span>
+      </button>
+      <button class="tab-btn" data-tab="taxonomy" data-hover-toast="Standarisasi Write-Off/Aset/Rosok &amp; Matriks RBAC 13 Role (Icon-First)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+        <span>Taksonomi &amp; RBAC</span>
+      </button>
+      <button class="tab-btn" data-tab="internal" id="tabBtnInternal" data-hover-toast="Kalkulator berat buku Write-Off by Kg, pengajuan HPS &amp; approval berjenjang LOA">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="16" y2="10"/></svg>
+        <span>SCM &amp; LOA</span>
+      </button>
+      <button class="tab-btn" data-tab="settlement" id="tabBtnSettlement" data-hover-toast="Survei lokasi GA, verifikasi deposit Finance, timbangan &amp; cetak SPK/BAST/Surat Jalan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <span>GA &amp; Finance</span>
+      </button>
+      <button class="tab-btn" data-tab="admin" id="tabBtnAdmin" data-hover-toast="Pembukaan Harga Bersama (PIN Step-Up), KYC &amp; Scoring Vendor, serta Audit Trail IP">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>Pembukaan &amp; Audit</span>
+      </button>
+      <button class="tab-btn" data-tab="auth" id="tabBtnAuth" data-hover-toast="Masuk via Google OAuth, verifikasi Email OTP, wajib WhatsApp &amp; upload KYC rekanan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+        <span>Auth &amp; KYC</span>
+      </button>
     </div>
   </nav>
 
-  <!-- Notifikasi Toast -->
   <div id="toastContainer" class="toast-container"></div>
+  <div id="hoverToastFloat" class="hover-toast-float hidden" role="tooltip"></div>
 
   <main class="container main-content">
-    <!-- TAB 1: KATALOG & PASANG HARGA TERKUNCI -->
+    <!-- TAB 1: KATALOG & LIVE ENCRYPTED BIDDING -->
     <section id="tab-catalog" class="tab-pane active">
-      <div class="security-banner">
-        <div>
-          <strong>🛡️ Proteksi Blind Highest-Bid Aktif:</strong>
-          Peserta yang belum maupun yang <u>sudah memasang harga</u> hanya dapat melihat tawaran pribadinya sendiri. Tidak ada tampilan harga tertinggi sementara, tidak ada ranking publik, dan tidak ada notifikasi <em>outbid</em>.
+      <div class="hero-banner">
+        <div class="hero-banner-inner">
+          <div>
+            <div class="hero-tag">PRIORITAS 2026 • WRITE-OFF DEADSTOCK BUKU &amp; NON-BUKU • MULTI-ENTITY</div>
+            <h2>Lelang Terbuka &amp; Terpusat dengan Proteksi Zero-Knowledge</h2>
+            <p>
+              Bebaskan kapasitas gudang (Kantor Pusat Solo &amp; seluruh cabang) melalui lelang transparan, booking jadwal survei lokasi GA, kelipatan penawaran terstandar, dan auto-extend anti-sniping di detik akhir.
+            </p>
+          </div>
+          <div class="clock-box" id="serverClockBox">Waktu Server: Memuat...</div>
         </div>
-        <div class="clock-box" id="serverClockBox">Waktu Server: Memuat...</div>
       </div>
 
-      <div class="filter-bar">
-        <div class="filter-group">
-          <label>Kelompok Objek:</label>
-          <select id="filterClass">
-            <option value="">Semua (Asset Manajemen &amp; Barang Rosok)</option>
-            <option value="MANAGED_ASSET">Asset Manajemen (Kendaraan, TI, Mesin, Furnitur)</option>
-            <option value="SCRAP_ROSOK">Barang Rosok / Scrap (Logam, Tembaga, E-Waste, B3)</option>
-          </select>
-        </div>
-        <div class="filter-group">
-          <label>Sub-Modul Kategori:</label>
-          <select id="filterSubCat">
-            <option value="">Semua Sub-Kategori</option>
-          </select>
-        </div>
-        <button class="btn btn-outline" id="btnRefreshCatalog">🔄 Muat Ulang Katalog</button>
-      </div>
+      <div class="catalog-shell">
+        <aside class="filter-sidebar">
+          <h3>Filter Katalog Lelang</h3>
+          <div class="filter-group">
+            <label for="filterSearch">Pencarian Lot / Lokasi</label>
+            <input type="text" id="filterSearch" placeholder="Cari WO-201, Solo, Buku..." />
+          </div>
+          <div class="filter-group">
+            <label for="filterClass">Kelompok Objek</label>
+            <select id="filterClass">
+              <option value="">Semua Kelompok</option>
+              <option value="WRITE_OFF_DEADSTOCK">Write-Off Deadstock 2026 (Prioritas)</option>
+              <option value="MANAGED_ASSET">Asset Manajemen</option>
+              <option value="SCRAP_ROSOK">Barang Rosok / Scrap</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="filterSubCat">Sub-Kategori</label>
+            <select id="filterSubCat">
+              <option value="">Semua Sub-Kategori</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="filterEntity">Lokasi / Entity Gudang</label>
+            <select id="filterEntity">
+              <option value="">Semua Entity</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="filterModel">Model Lelang</label>
+            <select id="filterModel">
+              <option value="">Semua (Terpusat &amp; Mandiri)</option>
+              <option value="TERPUSAT">Lelang Terpusat (SCM/IT)</option>
+              <option value="MANDIRI">Lelang Mandiri Entity</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="filterStatus">Status Lelang</label>
+            <select id="filterStatus">
+              <option value="">Semua Status</option>
+              <option value="BIDDING_OPEN">Open (Sedang Berjalan)</option>
+              <option value="BIDDING_CLOSED">Closed (Menunggu Pembukaan)</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" id="btnRefreshCatalog">Terapkan Filter</button>
+        </aside>
 
-      <div id="lotsGrid" class="lots-grid"></div>
+        <div id="lotsGrid" class="lots-grid"></div>
+      </div>
     </section>
 
-    <!-- TAB 2: REFERENSI MODUL ASSET & BARANG ROSOK YANG DILELANG -->
+    <!-- TAB 2: TAKSONOMI & MATRIKS RBAC -->
     <section id="tab-taxonomy" class="tab-pane">
-      <div class="section-head">
-        <h2>Katalog Modul Objek yang Dilelang (Asset Manajemen vs Barang Rosok)</h2>
-        <p>Klasifikasi standar objek lelang beserta satuan harga, syarat sanitasi data TI, dan filter lisensi limbah B3.</p>
+      <div class="card mb-20">
+        <h3>Klasifikasi Objek Lelang: Write-Off Deadstock, Asset Manajemen &amp; Barang Rosok</h3>
+        <p class="muted">Standarisasi kategori barang termasuk kalkulasi berat Buku (by Kg), pemisahan CSR All/Sebagian, sanitasi data IT, dan syarat izin limbah B3.</p>
       </div>
-      <div id="taxonomyContainer" class="two-col-grid"></div>
+      <div id="taxonomyContainer" class="two-col-grid mb-20"></div>
+
+      <div class="card">
+        <div class="flex-between">
+          <div>
+            <h3>Matriks RBAC Resmi (13 Role — Icon-First &amp; Hover Penjelas)</h3>
+            <p class="muted">Arahkan kursor (hover) ke setiap ikon izin pada matriks untuk melihat penjelasan scope, permission key, dan pembatasan keamanan.</p>
+          </div>
+          <span class="badge badge-vault" data-hover-toast="Endpoint resmi GET /api/v1/rbac/matrix — acuan tunggal hak akses backend &amp; UI">RBAC v2.1 Aktif</span>
+        </div>
+        <div id="rbacMatrixWrap" class="table-wrap"></div>
+      </div>
     </section>
 
-    <!-- TAB 3: PORTAL INTERNAL DEPARTMENT & ASSET MANAGEMENT -->
+    <!-- TAB 3: PORTAL INTERNAL SCM, KALKULATOR BUKU, & LOA DOCAPPROVAL -->
     <section id="tab-internal" class="tab-pane">
-      <div class="two-col-asymmetric">
+      <div class="calc-panel">
+        <h3 style="margin-top:0;color:#097174;">Kalkulator Berat Deadstock Buku (Write-Off by Kg)</h3>
+        <p class="muted" style="margin-bottom:10px;">
+          Menghitung estimasi berat (Kg) otomatis berdasarkan dimensi ukuran, jumlah halaman, spek kertas (GSM), dan stok riil (stok minus otomatis dinolkan sesuai SOP Slide 3).
+        </p>
+        <div class="row-3">
+          <label style="font-size:12px;font-weight:600;">Panjang Buku (cm)
+            <input type="number" id="calcLen" value="25" step="0.1" />
+          </label>
+          <label style="font-size:12px;font-weight:600;">Lebar Buku (cm)
+            <input type="number" id="calcWid" value="17.6" step="0.1" />
+          </label>
+          <label style="font-size:12px;font-weight:600;">Jumlah Halaman
+            <input type="number" id="calcPages" value="224" min="2" />
+          </label>
+          <label style="font-size:12px;font-weight:600;">Kertas Isi (GSM)
+            <input type="number" id="calcPaperGsm" value="70" min="30" />
+          </label>
+          <label style="font-size:12px;font-weight:600;">Kertas Cover (GSM)
+            <input type="number" id="calcCoverGsm" value="260" min="80" />
+          </label>
+          <label style="font-size:12px;font-weight:600;">Jumlah Stok (Eks, minus dinolkan)
+            <input type="number" id="calcStock" value="10000" />
+          </label>
+        </div>
+        <div class="calc-result-box">
+          <div id="bookCalcResultText" style="font-size:13px;">
+            Klik tombol hitung untuk melihat berat per buku dan total berat KG.
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-sm btn-primary" id="btnCalcBookWeight">Hitung Berat KG</button>
+            <button type="button" class="btn btn-sm btn-outline" id="btnApplyCalcToForm">Salin ke Form Disposal</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col-asymmetric mb-20">
         <div class="card">
-          <h3>➕ Pengajuan Disposal Asset / Barang Rosok Baru</h3>
-          <p class="muted">Digunakan oleh User Internal Department untuk mendaftarkan aset tidak terpakai atau barang rosok departemennya.</p>
+          <h3>Pengajuan Write-Off Deadstock / Disposal Baru</h3>
+          <p class="muted">SCM Koordinator / Internal Dept mendaftarkan stok riil per entity (Kantor Pusat Solo / Cabang), model lelang, serta alokasi CSR.</p>
           <form id="formCreateDisposal" class="stack-form">
-            <label>Sub-Kategori Objek
-              <select id="dispSubCat" required></select>
-            </label>
-            <label>Nama / Judul Aset atau Barang Rosok
-              <input type="text" id="dispTitle" placeholder="Cth: Forklift Diesel 3 Ton / Scrap Aluminium Pabrik" required />
-            </label>
             <div class="row-2">
-              <label>Nomor Register Aset (Asset Tag)
-                <input type="text" id="dispAssetTag" placeholder="Kosongkan jika Barang Rosok" />
+              <label>Entity / Cabang Lokasi
+                <select id="dispEntity" required></select>
               </label>
-              <label>Nilai Buku Internal (Rahasia IDR)
-                <input type="number" id="dispBookValue" value="0" min="0" />
+              <label>Model Lelang
+                <select id="dispAuctionModel">
+                  <option value="TERPUSAT">Lelang Terpusat (SCM/IT)</option>
+                  <option value="MANDIRI">Lelang Mandiri Entity</option>
+                </select>
               </label>
             </div>
             <div class="row-2">
+              <label>Sub-Kategori Objek
+                <select id="dispSubCat" required></select>
+              </label>
+              <label>Alokasi CSR (Matrix 2026)
+                <select id="dispCsr">
+                  <option value="NONE">Komersial Penuh (Non-CSR)</option>
+                  <option value="CSR_SEBAGIAN">CSR Sebagian (Sisanya Dilelang)</option>
+                  <option value="CSR_ALL">CSR All (Diblokir dari Lelang)</option>
+                </select>
+              </label>
+            </div>
+            <label>Nama / Judul Item Deadstock, Aset atau Rosok
+              <input type="text" id="dispTitle" placeholder="Cth: Deadstock Buku Paket Edisi 2022 Gudang Solo" required />
+            </label>
+            <div class="row-2">
               <label>Kuantitas / Estimasi Berat
-                <input type="number" id="dispQty" value="1" min="0.1" step="any" required />
+                <input type="number" id="dispQty" value="1" min="0" step="any" required />
               </label>
               <label>Satuan (UOM)
                 <select id="dispUom">
-                  <option value="UNIT">UNIT</option>
-                  <option value="LOT">LOT (Borongan)</option>
                   <option value="KG">KG (Timbangan)</option>
+                  <option value="LOT">LOT (Borongan)</option>
+                  <option value="UNIT">UNIT</option>
                   <option value="TON">TON</option>
                   <option value="PCS">PCS</option>
                 </select>
               </label>
             </div>
             <div class="row-2">
-              <label>Status Sanitasi Data (Khusus Perangkat TI)
+              <label>Nomor Register / Tag (Opsional)
+                <input type="text" id="dispAssetTag" placeholder="WO-BK-2026-01" />
+              </label>
+              <label>Nilai Buku Internal (Rahasia IDR)
+                <input type="number" id="dispBookValue" value="0" min="0" />
+              </label>
+            </div>
+            <div class="row-2">
+              <label>Status Sanitasi Data (Khusus TI)
                 <select id="dispDataWipe">
                   <option value="N_A">Tidak Berlaku (Non-IT)</option>
                   <option value="PENDING">Belum Wipe (Pending)</option>
-                  <option value="WIPED_CERTIFIED">WIPED_CERTIFIED (Lulus Sanitasi)</option>
+                  <option value="WIPED_CERTIFIED">WIPED_CERTIFIED (Lulus)</option>
                 </select>
               </label>
-              <label>Grade / Kondisi Fisik
-                <input type="text" id="dispGrade" value="As-Is Where-Is" required />
+              <label>Status Kelayakan / Kondisi
+                <input type="text" id="dispGrade" value="Layak Jual — Stok Riil Terpalet" required />
               </label>
             </div>
-            <label>Lokasi Penyimpanan Fisik (Untuk Aanwijzing)
-              <input type="text" id="dispLocation" placeholder="Cth: Gudang Scrap Blok C - Cikarang" required />
+            <label>Lokasi Fisik Gudang (Survei GA)
+              <input type="text" id="dispLocation" placeholder="Cth: Gudang Rak D1-D8 Kantor Pusat Solo" required />
             </label>
-            <label>Deskripsi Rinci &amp; Keterangan Kondisi
-              <textarea id="dispDesc" rows="3" placeholder="Jelaskan kelengkapan surat, kemurnian material rosok, atau syarat angkut..."></textarea>
+            <div class="row-2">
+              <label>URL Foto Kondisi
+                <input type="text" id="dispPhotoUrl" placeholder="foto-deadstock-1.jpg" />
+              </label>
+              <label>URL Video Inspeksi
+                <input type="text" id="dispVideoUrl" placeholder="https://media.../video.mp4" />
+              </label>
+            </div>
+            <label>Deskripsi Teknis &amp; Spesifikasi
+              <textarea id="dispDesc" rows="2" placeholder="Spesifikasi dimensi, kemurnian material, syarat angkut..."></textarea>
             </label>
-            <button type="submit" class="btn btn-primary">Kirim Pengajuan Disposal Departemen</button>
+            <button type="submit" class="btn btn-primary">Simpan ke Pipeline Write-Off / Disposal</button>
           </form>
         </div>
 
         <div class="card">
-          <h3>📋 Pipeline Aset &amp; Barang Rosok Internal</h3>
-          <p class="muted">Alur: <code>Pengajuan Dept</code> &rarr; <code>Approve Kepala Dept</code> &rarr; <code>Verifikasi Asset Mgmt</code> &rarr; <code>Tayang Lot Lelang</code>.</p>
+          <h3>Pipeline Stok Write-Off Deadstock, Aset &amp; Perakitan Lot</h3>
+          <p class="muted">Alur 8 Tahap SCM: Pendataan Riil Stock &rarr; Verifikasi &amp; Kelayakan &rarr; Rakit Lot + Harga Pembuka (HPS) &amp; Kelipatan Bid.</p>
           <div id="internalItemsList" class="table-wrap"></div>
         </div>
       </div>
+
+      <!-- Panel LOA & DocApproval -->
+      <div class="card">
+        <div class="flex-between">
+          <div>
+            <h3>Approval Berjenjang (LOA: Manager &rarr; GM &rarr; Direksi/MD) &amp; DocApproval</h3>
+            <p class="muted">Persetujuan digital HPS dan nilai transaksi lelang terintegrasi DocApproval sesuai limit LOA.</p>
+          </div>
+          <button class="btn btn-sm btn-primary" id="btnNewDocApproval">+ Ajukan Approval HPS / LOA Baru</button>
+        </div>
+        <div id="docApprovalsWrap" class="table-wrap"></div>
+      </div>
     </section>
 
-    <!-- TAB 4: DEPOSIT, TIMBANGAN JEMBATAN ROSOK & SERAH TERIMA (BAST) -->
+    <!-- TAB 4: GA SURVEI LOKASI, FINANCE MULTI-ENTITY, TIMBANGAN & GENERATOR DOKUMEN -->
     <section id="tab-settlement" class="tab-pane">
+      <div class="card mb-20">
+        <h3>Jadwal Booking Survei Lokasi Fisik (Koordinasi General Affairs)</h3>
+        <p class="muted">Penerimaan &amp; pendampingan calon pembeli yang meninjau produk contoh di gudang (Kantor Pusat Solo / Cabang).</p>
+        <div id="surveysTableWrap" class="table-wrap"></div>
+      </div>
+
       <div class="card mb-20">
         <div class="flex-between">
           <div>
-            <h3>💳 Meja Verifikasi Uang Jaminan (Deposit) &amp; Refund Peserta Kalah</h3>
-            <p class="muted">Dikelola oleh Finance Officer / Admin Lelang.</p>
+            <h3>Monitoring Progres Lelang &amp; Target Sales Value per Entity (Finance)</h3>
+            <p class="muted">Kontrol update proses lelang per entity (Mandiri / Terpusat) dan rekap realisasi scrap/deadstock.</p>
           </div>
-          <button class="btn btn-secondary" id="btnBatchRefund">💸 Proses Batch Refund Peserta Kalah</button>
+        </div>
+        <div id="entityMonitorWrap" class="table-wrap"></div>
+      </div>
+
+      <div class="card mb-20">
+        <div class="flex-between">
+          <div>
+            <h3>Verifikasi Deposit Peserta &amp; Batch Refund (Finance)</h3>
+            <p class="muted">Validasi uang jaminan sebelum bidder dapat memasang penawaran terenkripsi.</p>
+          </div>
+          <button class="btn btn-secondary" id="btnBatchRefund">Proses Batch Refund Peserta Kalah</button>
         </div>
         <div id="depositsTableWrap" class="table-wrap"></div>
       </div>
 
       <div class="card">
-        <h3>⚖️ Penyelesaian Pemenang, Rekonsiliasi Timbangan Rosok (KG) &amp; BAST</h3>
-        <p class="muted">Untuk barang rosok satuan berat (<code>KG</code>/<code>TON</code>), PIC Gudang/Dept menginput berat Jembatan Timbang (Gross - Tare) untuk menghitung tagihan aktual sebelum Finance mengonfirmasi pelunasan dan menerbitkan BAST.</p>
+        <h3>Penyelesaian Pemenang, Penimbangan GA &amp; Generator Dokumen (SPK, BAST, Surat Jalan)</h3>
+        <p class="muted">Generator draf SPK otomatis pasca-penetapan pemenang, input timbangan GA, pelunasan Finance, penerbitan BAST, Surat Jalan keluar barang, serta penalti wanprestasi.</p>
         <div id="awardsTableWrap" class="table-wrap"></div>
       </div>
     </section>
 
-    <!-- TAB 5: RUANG EKSKLUSIF ADMIN LELANG (BUKA BID TERTINGGI, KYC & AUDIT) -->
+    <!-- TAB 5: PEMBUKAAN HARGA BERSAMA, VENDOR GOVERNANCE & AUDIT TRAIL IP -->
     <section id="tab-admin" class="tab-pane">
       <div class="card admin-vault-card mb-20">
-        <h3>🔐 Ruang Pembukaan Kotak Penawaran (Admin-Only Bid Opening Room)</h3>
+        <h3>Ruang Pembukaan Harga Bersama (Zero-Knowledge Vault)</h3>
         <p class="muted">
-          Hanya <strong>AUCTION_ADMIN</strong> dengan verifikasi <strong>PIN Step-Up (`246810`)</strong> yang dapat mendekripsi dan melihat <strong>Bid Tertinggi</strong> beserta peringkat penawar. Setiap pembukaan dicatat permanen dalam rantai hash <code>SHA-256</code>.
+          Selama status <strong>BIDDING_OPEN</strong>, sistem menerapkan enkripsi <strong>Zero-Knowledge (AES-256-GCM)</strong> sehingga tim internal maupun Admin tidak dapat melihat nilai penawaran. Pembukaan hanya dapat dilakukan setelah tutup menggunakan <strong>PIN Step-Up (`246810`)</strong> bersama saksi lintas departemen (SCM, Finance, GA).
         </p>
         <div id="adminLotsVaultWrap" class="table-wrap"></div>
       </div>
 
-      <!-- Hasil Dekripsi Pembukaan Bid Tertinggi -->
       <div id="openedBidResultCard" class="card highlight-result-card mb-20 hidden"></div>
+
+      <div class="card mb-20">
+        <h3>Manajemen Rekanan: Verifikasi KYC, Pemisahan Buyer vs Supplier, Vendor Scoring &amp; Blacklist</h3>
+        <p class="muted">Pemisahan hak akses otomatis antara Buyer (Pembeli Aset/Afval) dan Supplier/Kontraktor (Tender Project), dilengkapi skor performa dan blacklist wanprestasi.</p>
+        <div id="adminBiddersWrap" class="table-wrap"></div>
+      </div>
 
       <div class="two-col-grid mb-20">
         <div class="card">
-          <h3>🪪 Verifikasi KYC &amp; Lisensi B3 Calon Pelelang</h3>
-          <div id="adminBiddersWrap" class="table-wrap"></div>
-        </div>
-        <div class="card">
-          <h3>📊 Ringkasan Realisasi Likuidasi per Departemen</h3>
+          <h3>Rekap Realisasi Likuidasi per Departemen</h3>
           <div id="execReportWrap" class="table-wrap"></div>
         </div>
-      </div>
-
-      <div class="card">
-        <div class="flex-between">
-          <div>
-            <h3>📜 Immutable Hash-Chained Audit Trail (MOD-06)</h3>
-            <p class="muted">Mencatat seluruh pembukaan bid oleh Admin, percobaan akses ilegal, dan transaksi kritis.</p>
+        <div class="card">
+          <div class="flex-between">
+            <div>
+              <h3>Audit Trail Lengkap &amp; Pelacakan IP (GCG)</h3>
+              <p class="muted">Mencatat aktor, waktu, aksi, target, dan IP Address dalam rantai hash SHA-256.</p>
+            </div>
+            <span id="auditIntegrityBadge" class="badge badge-success">Memeriksa...</span>
           </div>
-          <span id="auditIntegrityBadge" class="badge badge-success">Memeriksa Hash-Chain...</span>
+          <div id="auditLogsWrap" class="table-wrap"></div>
         </div>
-        <div id="auditLogsWrap" class="table-wrap"></div>
       </div>
     </section>
 
-    <!-- TAB 6: LOGIN & REGISTRASI CALON PELELANG BARU -->
+    <!-- TAB 6: LOGIN GOOGLE OAUTH, VERIFIKASI EMAIL/WA & REGISTRASI KYC -->
     <section id="tab-auth" class="tab-pane">
       <div class="two-col-grid">
         <div class="card">
-          <h3>🔑 Login Pengguna (Internal Dept / Admin / Bidder)</h3>
+          <h3>Google OAuth, Verifikasi Email &amp; Wajib WhatsApp</h3>
+          <p class="muted" style="margin-bottom:10px;">Rekanan baru wajib menautkan akun Google, memverifikasi OTP Email, serta mengaktifkan nomor WhatsApp aktif sebelum dapat menawar.</p>
+
+          <div class="oauth-panel">
+            <form id="formGoogleOAuth" class="stack-form">
+              <div class="row-2">
+                <label>Email Google
+                  <input type="email" id="oauthEmail" placeholder="rekanan@gmail.com" required />
+                </label>
+                <label>Tipe Rekanan (Pemisahan Akses)
+                  <select id="oauthVendorType">
+                    <option value="BUYER">BUYER (Lelang Aset/Afval)</option>
+                    <option value="SUPPLIER">SUPPLIER (Tender Project)</option>
+                  </select>
+                </label>
+              </div>
+              <label>Nama Lengkap / PIC (Sesuai Profil Google)
+                <input type="text" id="oauthName" placeholder="Budi / PT Berkah Solo" required />
+              </label>
+              <button type="submit" class="oauth-btn" data-hover-toast="Masuk/daftar cepat via Google OAuth 2.0 lalu lanjutkan OTP Email &amp; WhatsApp">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#097174" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+                <span>Lanjutkan dengan Google OAuth</span>
+              </button>
+            </form>
+
+            <div id="oauthVerifyPanel" class="hidden" style="margin-top:12px;">
+              <div class="onboarding-steps" id="oauthStepsBar">
+                <span class="step-pill done">1. Google OK</span>
+                <span class="step-pill" id="stepEmailPill">2. Email OTP</span>
+                <span class="step-pill" id="stepWaPill">3. WhatsApp OTP</span>
+                <span class="step-pill" id="stepKycPill">4. KYC Admin</span>
+              </div>
+              <div id="oauthOtpDemoHint" class="otp-demo-hint hidden"></div>
+
+              <form id="formVerifyEmailOtp" class="stack-form" style="margin-top:10px;">
+                <div class="row-2" style="align-items:end;">
+                  <label>Kode OTP Email (6 Digit)
+                    <input type="text" id="oauthEmailOtp" placeholder="Masukkan OTP Email" required />
+                  </label>
+                  <button type="submit" class="btn btn-primary">Verifikasi Email</button>
+                </div>
+              </form>
+
+              <form id="formRequestWaOtp" class="stack-form" style="margin-top:10px;">
+                <div class="row-2" style="align-items:end;">
+                  <label>Nomor WhatsApp Aktif (Wajib)
+                    <input type="text" id="oauthWaNumber" placeholder="081234567890 / +62812..." required />
+                  </label>
+                  <button type="submit" class="btn btn-outline">Kirim OTP WhatsApp</button>
+                </div>
+              </form>
+
+              <form id="formVerifyWaOtp" class="stack-form" style="margin-top:10px;">
+                <div class="row-2">
+                  <label>Kode OTP WhatsApp (6 Digit)
+                    <input type="text" id="oauthWaOtp" placeholder="Masukkan OTP WA" required />
+                  </label>
+                  <label>NIK KTP / NIB (Opsional Lengkapi)
+                    <input type="text" id="oauthIdentity" placeholder="337201..." />
+                  </label>
+                </div>
+                <div class="row-2">
+                  <label>NPWP (Opsional)
+                    <input type="text" id="oauthNpwp" placeholder="01.234.567.8-901.000" />
+                  </label>
+                  <label>Nama Bank / No. Rekening
+                    <input type="text" id="oauthBankName" placeholder="Mandiri / BCA" />
+                  </label>
+                </div>
+                <input type="hidden" id="oauthBankNo" value="138000999111" />
+                <button type="submit" class="btn btn-primary">Verifikasi WhatsApp &amp; Aktifkan Akun</button>
+              </form>
+            </div>
+          </div>
+
+          <h4 style="margin:12px 0 8px 0;">Atau Login Lokal (Internal / LOA / Rekanan)</h4>
           <form id="formLogin" class="stack-form">
-            <label>Email
+            <label>Email Terdaftar
               <input type="email" id="loginEmail" placeholder="admin@lelang-corp.id" required />
             </label>
             <label>Password
               <input type="password" id="loginPassword" placeholder="••••••••" required />
             </label>
-            <button type="submit" class="btn btn-primary">Masuk ke Portal</button>
+            <button type="submit" class="btn btn-secondary">Masuk ke Portal (Lokal)</button>
           </form>
         </div>
 
         <div class="card">
-          <h3>📝 Registrasi Calon Pelelang Baru (Individu / Vendor Rosok)</h3>
+          <h3>Registrasi Rekanan Baru &amp; Upload Dokumen KYC</h3>
           <form id="formRegisterBidder" class="stack-form">
             <div class="row-2">
-              <label>Kategori Pelelang
-                <select id="regCategory">
-                  <option value="INDIVIDUAL">Perorangan (Individu)</option>
-                  <option value="CORPORATE">Badan Usaha / Vendor Rosok (PT/CV)</option>
+              <label>Tipe Rekanan (Pemisahan Akses Otomatis)
+                <select id="regVendorType">
+                  <option value="BUYER">Buyer (Pembeli Aset, Deadstock &amp; Afval)</option>
+                  <option value="SUPPLIER">Supplier / Kontraktor (Peserta Tender Project)</option>
                 </select>
               </label>
+              <label>Badan Usaha / Perorangan
+                <select id="regCategory">
+                  <option value="CORPORATE">Badan Usaha (PT / CV / Pengepul)</option>
+                  <option value="INDIVIDUAL">Perorangan (Individu)</option>
+                </select>
+              </label>
+            </div>
+            <div class="row-2">
               <label>Nama Lengkap / PIC
                 <input type="text" id="regName" placeholder="Nama Sesuai KTP" required />
+              </label>
+              <label>Nama Perusahaan (Jika PT/CV)
+                <input type="text" id="regCompany" placeholder="PT / CV ..." />
               </label>
             </div>
             <div class="row-2">
               <label>Email
-                <input type="email" id="regEmail" placeholder="vendor@perusahaan.co.id" required />
+                <input type="email" id="regEmail" placeholder="rekanan@perusahaan.co.id" required />
               </label>
               <label>No. WhatsApp / HP
                 <input type="text" id="regPhone" placeholder="0812..." required />
@@ -257,34 +506,41 @@
               <label>Password
                 <input type="password" id="regPassword" placeholder="Min. 6 karakter" required />
               </label>
-              <label>Nama Perusahaan (Jika PT/CV)
-                <input type="text" id="regCompany" placeholder="PT / CV ..." />
+              <label>Nomor NPWP
+                <input type="text" id="regNpwp" placeholder="01.234.567.8-901.000" required />
               </label>
             </div>
             <div class="row-2">
-              <label>NIK (16 Digit) atau NIB Usaha
-                <input type="text" id="regIdentity" placeholder="NIK / NIB" required />
+              <label>NIK (KTP) atau Nomor NIB
+                <input type="text" id="regIdentity" placeholder="NIK 16 digit / NIB" required />
               </label>
               <label>Nomor Izin Limbah B3 KLHK (Opsional)
-                <input type="text" id="regB3No" placeholder="Isi jika penawar Aki/Oli B3" />
+                <input type="text" id="regB3No" placeholder="Khusus penawar limbah B3" />
               </label>
             </div>
             <div class="row-2">
-              <label>Nama Bank (Untuk Refund Deposit)
+              <label>Nama Bank (Rekening Refund)
                 <input type="text" id="regBankName" placeholder="Mandiri / BCA / BRI" required />
               </label>
-              <label>Nomor Rekening
+              <label>Nomor Rekening Bank
                 <input type="text" id="regBankNo" placeholder="Nomor Rekening" required />
               </label>
             </div>
-            <button type="submit" class="btn btn-secondary">Daftar Sebagai Calon Pelelang</button>
+            <div class="row-2">
+              <label>Lampiran KTP &amp; NPWP (Nama File / Ref)
+                <input type="text" id="regKycDocA" value="ktp-npwp-terlampir.pdf" required />
+              </label>
+              <label>Lampiran NIB &amp; Buku Rekening (Nama File / Ref)
+                <input type="text" id="regKycDocB" value="nib-rekening-terlampir.pdf" required />
+              </label>
+            </div>
+            <button type="submit" class="btn btn-primary">Daftar Rekanan &amp; Kirim Dokumen KYC</button>
           </form>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- Modal Dinamis (Untuk Buka Bid PIN Admin, Rakit Lot, & Input Timbangan) -->
   <div id="modalOverlay" class="modal-overlay hidden">
     <div class="modal-box" id="modalContent"></div>
   </div>

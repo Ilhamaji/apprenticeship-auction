@@ -1,40 +1,46 @@
-# Tech Stack & Arsitektur Teknis Sistem
-## Platform Website Lelang Asset Manajemen & Barang Rosok
+# Arsitektur Sistem Agnostik Tech-Stack (System Analyst Blueprint v2.2)
+## Platform Website Lelang Write-Off Deadstock 2026, Asset Manajemen & Barang Rosok
 
-- **Kode Dokumen:** `TECH-AUC-001`
-- **Disusun Oleh:** **Antigravity** & `@dev-i`
-
----
-
-## 1. Keputusan Arsitektur & Tech Stack (Zero-Friction, Production-Ready Blueprint)
-
-| Lapisan | Teknologi yang Digunakan | Alasan Arsitektural |
-| :--- | :--- | :--- |
-| **Runtime & Backend API** | **Node.js v20 LTS** (`node:http`, Modular REST Architecture) | Performa I/O tinggi, bebas kompilasi C++ yang rentan gagal di Windows, siap dijalankan langsung (`npm start`) maupun dikontainerisasi (Docker). |
-| **Kriptografi Blind-Bid** | **Native `node:crypto`** (`AES-256-GCM`, `scrypt`, `HMAC/SHA-256`) | Enkripsi terotentikasi standar industri untuk menyegel nominal penawaran (`sealed_bids`) sehingga database pun tidak menyimpan angka penawaran secara *plaintext*. |
-| **Penyimpanan Data & DDL** | **Transactional Persistent Store** (`projects/src/data/`) + **PostgreSQL/SQLite DDL Schema** (`projects/src/db/schema.sql`) | Berjalan *out-of-the-box* secara atomik dengan data awal (*seed*) realistis, sekaligus menyediakan skema SQL relasional penuh untuk deployment skala enterprise. |
-| **Frontend Web Portal** | **Modern Responsive SPA** (HTML5, CSS3 Enterprise Design System, Vanilla ES2023 Modules) | Memuat tiga portal peran terisolasi (**Portal Bidder**, **Portal Internal Department**, **Portal Admin Lelang & Finance/Asset**) dengan sinkronisasi jam server real-time dan *zero external bundler lag*. |
-| **Automated Test Suite** | **Node.js Native Test Runner** (`node:test` & `node:assert/strict`) | Pengujian integrasi HTTP end-to-end dan *penetration test* kebocoran *Blind Highest-Bid* tanpa ketergantungan pustaka pihak ketiga yang berat. |
+- **Kode Dokumen:** `TECH-AUC-002`
+- **Versi:** `2.2`
+- **Disusun Oleh:** `@sa-i` (System Analyst) & **Antigravity**
+- **Catatan Transisi:** Dokumen ini mendefinisikan **arsitektur logis & kontrak antarmuka (Ports & Adapters)** yang *independen terhadap bahasa pemrograman atau framework* (dapat diimplementasikan pada Laravel/PHP, Go, NestJS/TypeScript, Spring Boot/Java, .NET, React/Next.js, maupun Vue/Nuxt). Implementasi Node.js pada `projects/src/` berstatus sebagai **Reference Prototype v2.1**.
 
 ---
 
-## 2. Arsitektur Lapisan Keamanan Blind Highest-Bid
+## 1. Arsitektur Lapisan Logis (Clean / Hexagonal Architecture)
+
+Agar perubahan *tech stack* di masa depan tidak mengubah aturan bisnis lelang maupun skema data inti, sistem dipisahkan menjadi 4 lapisan logis dengan batas kontrak (*Ports*) yang tegas:
+
+| Lapisan Logis | Tanggung Jawab Bisnis (Wajib di Stack Apa Pun) | Kontrak Interface (*Ports*) | Referensi Implementasi Saat Ini (`src/`) |
+| :--- | :--- | :--- | :--- |
+| **1. Presentation & UI Layer** | Render antarmuka responsif berbasis **Design Token & Proporsi `%`** ([`STD-UIUX-RESP-001`](../Standard/Design-Token-dan-Responsive-Spec.md)), kontrol **Icon-Only + Pure-Text Hover Toast**, & state onboarding bertahap. | HTTP REST JSON `/api/v1/*` + Bearer Token | SPA Vanilla (`src/public/`) sebagai prototipe |
+| **2. Application & RBAC Guard Layer** | Autentikasi, ekstraksi `client_ip`, otorisasi terpusat berbasis **13 Role & Permission Keys** ([`STD-RBAC-AUC-001`](../Standard/RBAC-Matriks-dan-Otentikasi.md)), serta Step-Up PIN Pembukaan Bersama. | `AuthProviderPort` (Google OIDC + Lokal)<br>`MessagingGatewayPort` (Email OTP & WhatsApp API)<br>`AccessControlPort` (`checkPermission`) | `src/constants/rbac.js` + `src/server.js` |
+| **3. Domain & Governance Engine** | Taksonomi Write-Off/Aset/Rosok, kalkulator berat buku (stok minus = `0`), CSR All/Sebagian, isolasi Buyer vs Supplier, kelipatan bid, **Anti-Sniping Auto-Extend**, **LOA DocApproval**, Survei GA, Timbangan, Generator SPK/BAST/SJ, & Vendor Scoring/Blacklist. | `DocApprovalPort` (Sync LOA Manager→GM→MD)<br>`DocumentRendererPort` (PDF Generator SPK/BAST/SJ)<br>`CryptoVaultPort` (AES-256-GCM Zero-Knowledge + Hash-Chain SHA-256) | `src/services/auctionService.js` + `src/constants/taxonomy.js` + `src/security/cryptoVault.js` |
+| **4. Persistence & Audit Store** | Penyimpanan relasional transaksional (ACID), tabel `sealed_bids` tanpa kolom nominal *plaintext*, serta tabel `immutable_audit_logs` (*append-only*). | SQL DDL Standar ([`ERD-AUC-002`](../ERD/ERD-dan-Kamus-Data.md)) | `src/db/schema.sql` & `src/db/store.js` |
+
+---
+
+## 2. Alur Keamanan Zero-Knowledge & Port Integrasi
 
 ```mermaid
 flowchart LR
-    Client["Browser Client\n(Bidder / Internal / Admin)"] --> Router["API Router & Auth Middleware\n(Bearer Session + Role Guard)"]
-    Router --> Serializer["Role-Aware DTO Serializer\n(Strips Highest-Bid & Secret Reserve)"]
-    Router --> Vault["Sealed-Bid Crypto Vault\n(AES-256-GCM Encrypt/Decrypt)"]
-    Vault --> Audit["Hash-Chained Audit Logger\n(SHA-256 Immutable Chain)"]
-    Serializer --> Store[("Transactional Data Store\n& SQL Schema")]
-    Vault --> Store
-    Audit --> Store
+    Client["Web / Mobile Client<br/>(Icon-First UI)"] -->|REST JSON + Bearer| API["API Gateway & IP Capture"]
+    API --> RBAC["AccessControlPort<br/>(13 Role + Email/WA Verified Gate)"]
+    RBAC -->|Google OAuth / OTP| ExtAuth["Auth & Messaging Ports<br/>(Google OIDC + WhatsApp Gateway)"]
+    RBAC -->|LOA Tier Check| LOA["DocApprovalPort<br/>(Manager -> GM -> Direksi)"]
+    RBAC -->|Submit Bid| Vault["CryptoVaultPort<br/>(AES-256-GCM + AAD lotId:userId)"]
+    Vault -->|Cek Detik Akhir| Extend["Auto-Extend Watchdog"]
+    Extend --> DB[("Relational DB<br/>(Ciphertext Only + Audit SHA-256 + IP)")]
+    Admin["AUCTION_ADMIN (saat BIDDING_OPEN)"] -->|Coba Buka Bid| Block["DITOLAK 409 LOT_STILL_OPEN"]
 ```
 
-### Tiga Garis Pertahanan (*Defense-in-Depth*) Fitur Hidden Highest-Bid:
-1. **Lapisan Penyimpanan (Encryption-at-Rest):** Saat bidder memasang harga, nominal langsung dienkripsi menggunakan `AES-256-GCM` dengan `IV` acak unik per tawaran dan `AuthTag` integritas. Tabel `sealed_bids` sama sekali tidak memiliki kolom nominal angka terbuka.
-2. **Lapisan API & DTO (Zero-Leak Serializer):** Endpoint katalog dan status penawaran bidder hanya mengembalikan `my_bid` (didekripsi khusus untuk pemilik token itu sendiri) dan tidak pernah menghitung atau menyertakan `max(bid)`, `rank`, maupun `total_bids`.
-3. **Lapisan Otorisasi Pembukaan (`Admin Bid-Opening Gate`):** Endpoint `POST /api/v1/admin/lots/:id/open-bids` memeriksa tiga syarat sekaligus:
-   - Role wajib `AUCTION_ADMIN`.
-   - Verifikasi **Step-Up PIN / 2FA Admin** valid.
-   - Pencatatan wajib ke `immutable_audit_logs` berantai hash sebelum hasil dekripsi peringkat penawaran dikembalikan ke layar Admin.
+---
+
+## 3. Aturan Baku Jika Tech Stack Berubah di Masa Depan
+1. **Skema Data & Kontrak API Tidak Berubah:** Setiap implementasi baru (mis. pindah ke PostgreSQL + Go/Laravel/NestJS + Next.js) wajib mempertahankan nama endpoint `/api/v1/*`, payload JSON `GET /api/v1/rbac/matrix`, serta kolom DDL pada [`schema.sql`](../../src/db/schema.sql).
+2. **Enkripsi Zero-Knowledge Dipertahankan pada Layer Vault:** Nominal bid **wajib** dienkripsi sebelum menyentuh database menggunakan AEAD (`AES-256-GCM`) dengan *Associated Data* (`lotId:bidderUserId`). Kunci dekripsi hanya boleh diakses setelah status lot `BIDDING_CLOSED` + verifikasi Step-Up PIN Pembukaan Bersama.
+3. **Integrasi Eksternal Melalui Adapter:**
+   - **Google OAuth:** Tukar ID Token Google (`sub`, `email`, `email_verified`) di *backend adapter*, jangan mempercayai email dari *client* tanpa verifikasi *signature* Google.
+   - **WhatsApp Wajib:** Hubungkan `MessagingGatewayPort` ke provider WhatsApp Business API resmi untuk mengirim kode OTP 6 digit dan notifikasi status survei GA, status bid, serta terbitnya SPK/Surat Jalan.
+4. **Kepatuhan Design System & UI Spec:** Frontend framework apa pun wajib mematuhi [`Design-Token-dan-Responsive-Spec.md`](../Standard/Design-Token-dan-Responsive-Spec.md) (rasio proporsi `%`, 6 skala font, icon-only + pure-text toast, & timeline histori berurutan).

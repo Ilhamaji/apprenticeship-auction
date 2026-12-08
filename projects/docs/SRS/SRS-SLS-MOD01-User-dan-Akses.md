@@ -1,71 +1,61 @@
-# SRS / SLS — MOD-01: Manajemen User, KYC & Hak Akses (RBAC)
+# SRS / SLS — MOD-01: Manajemen User, KYC, Pemisahan Buyer/Supplier, Scoring & Blacklist
 
 - **Kode Modul:** `MOD-01`
-- **Nama Modul:** User Management, Authentication, Bidder KYC & Role-Based Access Control
-- **Aktor Terlibat:** User Internal Department, Petugas Aset, Finance, Admin Lelang, Calon Pelelang (Perorangan & Badan Usaha/Vendor Rosok)
+- **Versi:** `2.1`
+- **Acuan RBAC Resmi:** [`STD-RBAC-AUC-001 — Standar Arsitektur RBAC, Google OAuth & Verifikasi WhatsApp`](../Standard/RBAC-Matriks-dan-Otentikasi.md) (`GET /api/v1/rbac/matrix`)
+- **Aktor Terlibat:** `SCM_COORDINATOR`, `GA_OFFICER`, `FINANCE_OFFICER`, `ASSET_OFFICER`, `DEPT_USER`, `DEPT_APPROVER`, `LOA_MANAGER`, `LOA_GM`, `LOA_DIRECTOR`, `AUCTION_ADMIN`, `BIDDER_INDIVIDUAL`, `BIDDER_CORPORATE`, `SUPPLIER_CONTRACTOR`
 
 ---
 
 ## 1. Tujuan & Ruang Lingkup Modul
-Mengelola siklus hidup identitas dan hak akses untuk dua domain pengguna yang terpisah secara tegas:
-1. **User Internal Perusahaan** (terikat struktur departemen organisasi).
-2. **User Calon Pelelang / Bidder Eksternal** (terikat verifikasi identitas/KYC, rekening bank pengembalian deposit, dan kualifikasi izin usaha/lingkungan untuk barang rosok tertentu).
+Mengelola identitas pengguna internal lintas departemen (termasuk struktur tim Write-Off Deadstock 2026 dan pejabat persetujuan LOA) serta tata kelola rekanan eksternal dari registrasi KYC, pemisahan otomatis Buyer vs Supplier, penilaian performa (*vendor scoring*), hingga penegakan *blacklist*.
 
 ---
 
-## 2. Klasifikasi Role & Aturan Konflik Kepentingan
+## 2. Matriks Role & Hak Akses
 
-| Kode Role | Tipe User | Deskripsi & Wewenang Utama | Aturan Anti-Konflik (Guardrail) |
+| Kode Role | Tipe | Wewenang Utama | Guardrail |
 | :--- | :--- | :--- | :--- |
-| `DEPT_USER` | Internal | Staf/PIC departemen pengaju aset/barang rosok untuk dilelang. | Akun internal **diblokir** dari fitur submit bid. |
-| `DEPT_APPROVER` | Internal | Kepala Departemen yang menyetujui pelepasan aset/rosok departemennya. | Hanya dapat menyetujui pengajuan dalam `department_id` miliknya. |
-| `ASSET_OFFICER` | Internal | Tim Asset Management / GA yang memvalidasi data fisik aset, status *data wipe*, dan merakit Lot. | Tidak memiliki akses ke panel pembukaan bid tertinggi. |
-| `FINANCE_OFFICER` | Internal | Tim Keuangan yang memvalidasi uang jaminan, pelunasan, dan refund deposit. | Hanya melihat nominal tagihan pemenang setelah ditetapkan Admin. |
-| `AUCTION_ADMIN` | Internal | Admin / Panitia Lelang. Mengelola jadwal, memverifikasi KYC bidder, & **membuka bid tertinggi**. | Wajib mengaktifkan **2FA / MFA** dan re-autentikasi saat membuka bid tertinggi. |
-| `BIDDER_INDIVIDUAL` | Eksternal | Calon pelelang perorangan (umum). | Hanya boleh mengikuti lot bertanda `ELIGIBLE: INDIVIDUAL` (tidak boleh menawar limbah B3 berizin). |
-| `BIDDER_CORPORATE` | Eksternal | Calon pelelang perusahaan / CV vendor pengepul barang rosok. | Dapat mengikuti lot unit, partai besar, maupun lot rosok B3 (jika dokumen izin B3 terverifikasi aktif). |
+| `SCM_COORDINATOR` | Internal | Inbound Logistic JM (SCM): input *real stock*, kalkulasi berat buku, CSR flag, racik lot, ajukan HPS & LOA, verifikasi KYC/scoring vendor. | Dilarang bidding & tidak bisa membuka bid saat `Open`. |
+| `GA_OFFICER` | Internal | General Affairs: konfirmasi & tandai kehadiran booking survei lokasi, input timbangan jembatan, terbitkan BAST & Surat Jalan. | Tidak memiliki akses pembukaan bid Admin. |
+| `ASSET_OFFICER` | Internal | Verifikasi fisik aset tetap, status Data-Wipe IT, & perakitan Lot. | Tidak bisa membuka bid terenkripsi. |
+| `FINANCE_OFFICER` | Internal | Verifikasi uang jaminan (deposit), monitoring realisasi multi-entity, konfirmasi pelunasan, refund kalah, & *mark default*. | Hanya melihat nominal menang pasca-keputusan. |
+| `LOA_MANAGER` / `LOA_GM` / `LOA_DIRECTOR` | Internal | Pejabat persetujuan berjenjang (LOA) pada modul **DocApproval** sesuai nilai limit transaksi & HPS. | Validasi urutan step tidak bisa dilompati (`403 LOA_STEP_ROLE_MISMATCH`). |
+| `DEPT_USER` / `DEPT_APPROVER` | Internal | Pengajuan & persetujuan pelepasan aset/rosok departemen asal. | Isolasi data per `department_id`. |
+| `AUCTION_ADMIN` | Internal | Ketua Panitia / IT Security: verifikasi KYC akhir, tutup sesi lot, eksekusi **Pembukaan Harga Bersama** (Step-Up PIN) & penetapan pemenang. | Ditolak keras membuka bid selama status lot masih `BIDDING_OPEN`. |
+| `BIDDER_INDIVIDUAL` / `BIDDER_CORPORATE` (`BUYER`) | Eksternal | Pembeli aset, deadstock & pengepul afval/rosok terverifikasi KYC (+ Izin Limbah B3 opsional). | Hanya melihat penawaran miliknya sendiri (`Zero-Knowledge`). |
+| `SUPPLIER_CONTRACTOR` (`SUPPLIER`) | Eksternal | Peserta tender project pengadaan/jasa perusahaan. | Diblokir otomatis (`403 VENDOR_TYPE_NOT_BUYER`) dari lelang penjualan aset/afval. |
 
 ---
 
 ## 3. Spesifikasi Fungsional (Functional Requirements)
 
-### FR-01.01 — Registrasi & Onboarding Calon Pelelang (Bidder)
-- **Input Perorangan:** Nama Lengkap sesuai KTP, NIK (16 digit unik), Email, No. HP (WhatsApp OTP), Foto KTP, Foto Selfie + KTP, NPWP (opsional/wajib jika transaksi di atas ambang tertentu), Nama Bank & Nomor Rekening atas nama sendiri (untuk refund deposit).
-- **Input Badan Usaha / Vendor Rosok:** Nama PT/CV, NIB / SIUP, NPWP Badan, Akta/Surat Kuasa Penanggung Jawab, KTP Penanggung Jawab, Rekening Bank Perusahaan, serta **Unggah Dokumen Izin Khusus (Opsional/Kondisional)** seperti *Izin Pengumpul/Pengolah Limbah B3* (dengan tanggal masa berlaku).
-- **Proses:** Validasi keunikan email, HP, NIK/NPWP -> Verifikasi OTP -> Status akun menjadi `PENDING_KYC`.
+### FR-01.01 — Registrasi Rekanan & Upload Dokumen KYC
+- Rekanan mengisi tipe (`BUYER` vs `SUPPLIER`), kategori (`CORPORATE` vs `INDIVIDUAL`), nama perusahaan/PIC, NIK/NIB, **NPWP**, no. HP, serta detail **rekening bank** (untuk refund deposit).
+- Wajib melampirkan referensi dokumen KYC: `ktp_file`, `npwp_file`, `nib_file` (untuk badan usaha), dan `bank_book_file`.
+- Status awal akun adalah `PENDING_KYC` dan otomatis terblokir dari deposit/bidding sampai disetujui oleh Admin/SCM.
 
-### FR-01.02 — Verifikasi KYC & Klasifikasi Kelayakan Bidder oleh Admin
-- Admin memeriksa kelengkapan dokumen calon pelelang.
-- Admin dapat memberikan keputusan:
-  - `VERIFIED_GENERAL`: Dapat menawar aset umum & barang rosok non-B3.
-  - `VERIFIED_B3_LICENSED`: Dapat menawar seluruh lot termasuk barang rosok/limbah B3 berizin (otomatis nonaktif untuk B3 jika `b3_license_expiry_date < current_date`).
-  - `REJECTED` (disertai catatan alasan perbaikan dokumen) atau `BLACKLISTED` (bagi peserta wanprestasi/pemenang kabur).
+### FR-01.02 — Pemisahan Hak Akses Otomatis Buyer vs Supplier/Kontraktor
+- Sistem menetapkan `vendor_type = 'BUYER'` (`BIDDER_INDIVIDUAL`/`BIDDER_CORPORATE`) atau `vendor_type = 'SUPPLIER'` (`SUPPLIER_CONTRACTOR`) saat registrasi maupun verifikasi KYC.
+- Endpoint partisipasi lelang (`register-deposit`, `aanwijzing`, `bids`) memeriksa `profile.vendor_type === 'BUYER'` dan menolak akun Supplier dengan `HTTP 403 VENDOR_TYPE_NOT_BUYER`.
 
-### FR-01.03 — Manajemen User Internal Department
-- Pembuatan akun user internal oleh Super Admin / sinkronisasi SSO perusahaan (LDAP/OAuth2) dengan pemetaan wajib ke `department_id` (misal: `DEPT-IT`, `DEPT-PROD`, `DEPT-LOG`, `DEPT-GA`, `DEPT-FIN`).
-- Isolasi data tingkat baris (*Row-Level Filtering*): `DEPT_USER` secara default hanya dapat mengelola dan memantau pengajuan disposal aset dari `department_id` tempat ia bernaung.
+### FR-01.03 — Vendor Scoring & Blacklist Wanprestasi
+- **Vendor Scoring (`POST /api/v1/admin/bidders/:userId/score`):** Tim internal (`AUCTION_ADMIN`, `SCM_COORDINATOR`, `GA_OFFICER`, `FINANCE_OFFICER`) memberi nilai `1–100` pasca-transaksi selesai. Rata-rata skor tersimpan pada `bidder_profiles.performance_score`.
+- **Blacklist (`POST /api/v1/admin/bidders/:userId/blacklist`):** Mengubah `users.status = 'BLACKLISTED'`, menyimpan alasan & tanggal blacklist. Akun berstatus `BLACKLISTED` ditolak login (`403 ACCOUNT_BLOCKED`) maupun akses API. Tersedia fitur pemulihan (`unblacklist`) untuk klarifikasi resmi.
 
-### FR-01.04 — Otentikasi, Keamanan Sesi & MFA Admin
-- Password disimpan menggunakan hashing `Argon2id` atau `bcrypt` (cost >= 12).
-- Role `AUCTION_ADMIN` wajib menggunakan **2FA (TOTP / OTP)** saat login dan wajib memasukkan ulang kredensial/OTP (*step-up authentication*) sebelum mengeksekusi aksi **Buka Bid Tertinggi**.
+### FR-01.04 — Otentikasi Google OAuth, Verifikasi Email & Wajib Nomor WhatsApp (v2.1)
+- **Login/Daftar Google OAuth (`POST /api/v1/auth/google-oauth`):** Rekanan eksternal dapat masuk atau mendaftar dengan akun Google (`google_sub`, `email`, `full_name`) yang membuat status awal `onboarding_stage = 'GOOGLE_LINKED'`.
+- **Verifikasi OTP Email (`POST /api/v1/auth/verify-email`):** Akun Google wajib memvalidasi kepemilikan email (`email_verified = 1`, `onboarding_stage = 'EMAIL_VERIFIED'`).
+- **Verifikasi Nomor WhatsApp Wajib (`POST /api/v1/auth/whatsapp/request-otp` & `verify-otp`):** Setiap rekanan wajib mendaftarkan nomor WhatsApp aktif (normalisasi otomatis ke `+62...`) dan memverifikasi OTP sebelum diperbolehkan melakukan booking survei, setor jaminan, atau memasang bid (`403 WHATSAPP_VERIFICATION_REQUIRED`).
 
 ---
 
-## 4. Spesifikasi Tingkat Sistem (SLS — Data, API & SLA)
-
-### 4.1 Entitas Data Inti
-- `departments` (`id`, `code`, `name`, `cost_center`, `is_active`)
-- `users` (`id`, `email`, `phone`, `password_hash`, `user_type` [`INTERNAL` | `EXTERNAL`], `role`, `department_id`, `mfa_enabled`, `status`, `created_at`)
-- `bidder_profiles` (`user_id`, `bidder_category` [`INDIVIDUAL` | `CORPORATE`], `nik_or_nib`, `npwp`, `company_name`, `bank_name`, `bank_account_no`, `bank_account_holder`, `kyc_status`, `has_b3_license`, `b3_license_no`, `b3_license_valid_until`, `verified_by`, `verified_at`)
-
-### 4.2 Kontrak Endpoint Utama
-- `POST /api/v1/auth/register-bidder` — Pendaftaran calon pelelang baru.
-- `POST /api/v1/auth/login` & `POST /api/v1/auth/verify-mfa` — Login & penerbitan token sesi ber-klaim role.
-- `GET /api/v1/admin/bidders/kyc-queue` — Daftar antrean verifikasi KYC (`AUCTION_ADMIN` only).
-- `PATCH /api/v1/admin/bidders/{id}/kyc-decision` — Persetujuan/penolakan KYC & flag lisensi B3.
-- `POST /api/v1/admin/internal-users` — Pembuatan/pemetaan user internal departemen.
-
-### 4.3 Kriteria Penerimaan (Acceptance Criteria)
-1. Bidder dengan status `PENDING_KYC` atau `BLACKLISTED` masih dapat melihat katalog publik umum (jika diizinkan), tetapi tombol **Daftar Lot / Pasang Harga** terkunci otomatis di UI dan ditolak `HTTP 403` di API.
-2. Bidder tanpa flag `has_b3_license = true` (atau izin sudah kedaluwarsa) otomatis ditolak saat mencoba mengikuti lot barang rosok berkategori `REGULATED_B3`.
-3. User dengan `user_type = INTERNAL` ditolak secara sistemik (`HTTP 403`) apabila memanggil endpoint pemasangan bid.
+## 4. Kontrak Endpoint Utama
+- `GET /api/v1/rbac/matrix` — Matriks lengkap 13 role, scope, `PERMISSIONS`, dan `hard_denies` sebagai acuan pengembangan & UI.
+- `POST /api/v1/auth/google-oauth`, `/verify-email`, `/whatsapp/request-otp`, `/whatsapp/verify-otp` — Onboarding OAuth Google & verifikasi bertahap Email + WhatsApp.
+- `POST /api/v1/auth/register-bidder` — Registrasi KYC Buyer atau Supplier (lokal).
+- `POST /api/v1/auth/login` & `GET /api/v1/auth/me` — Autentikasi token HMAC-SHA256.
+- `GET /api/v1/admin/bidders` — Direktori rekanan beserta dokumen KYC, skor, & status blacklist.
+- `PATCH /api/v1/admin/bidders/:userId/kyc` — Verifikasi KYC, Izin B3, & penyesuaian `vendor_type`.
+- `POST /api/v1/admin/bidders/:userId/score` — Input penilaian performa vendor.
+- `POST /api/v1/admin/bidders/:userId/blacklist` & `.../unblacklist` — Kontrol blacklist wanprestasi.

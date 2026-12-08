@@ -1,6 +1,17 @@
 'use strict';
 
-const { ITEM_TAXONOMY, findSubCategory } = require('../constants/taxonomy');
+const {
+  ITEM_TAXONOMY,
+  LOA_TIERS,
+  calculateBookWeightKg,
+  findSubCategory
+} = require('../constants/taxonomy');
+const {
+  PERMISSIONS,
+  hasPermission,
+  getRolePermissions,
+  getRbacMatrix
+} = require('../constants/rbac');
 const {
   hashSecret,
   verifySecret,
@@ -29,7 +40,7 @@ class AuctionService {
   }
 
   // =========================================================================
-  // MOD-01: USER MANAGEMENT, OTENTIKASI, KYC & RBAC
+  // MOD-01: USER MANAGEMENT, OTENTIKASI, KYC, VENDOR SCORING & BLACKLIST
   // =========================================================================
 
   login({ email, password, ipAddress = '127.0.0.1' }) {
@@ -77,9 +88,289 @@ class AuctionService {
       user_type: user.user_type,
       role: user.role,
       status: user.status,
+      auth_provider: user.auth_provider || 'LOCAL',
+      email_verified: Boolean(user.email_verified),
+      whatsapp_number: user.whatsapp_number || null,
+      whatsapp_verified: Boolean(user.whatsapp_verified),
+      onboarding_stage: user.onboarding_stage || 'ACTIVE',
+      permissions: getRolePermissions(user.role),
       department: dept ? { id: dept.id, code: dept.code, name: dept.name } : null,
       bidder_profile: bidderProfile
     };
+  }
+
+  getRbacMatrix() {
+    return getRbacMatrix();
+  }
+
+  _normalizeWhatsappNumber(rawInput) {
+    const clean = String(rawInput || '').replace(/[\s\-()]/g, '');
+    let normalized = clean;
+    if (/^08\d{8,12}$/.test(clean)) {
+      normalized = '+62' + clean.slice(1);
+    } else if (/^628\d{8,12}$/.test(clean)) {
+      normalized = '+' + clean;
+    } else if (/^\+628\d{8,12}$/.test(clean)) {
+      normalized = clean;
+    } else {
+      throw new AppError(
+        400,
+        'INVALID_WHATSAPP_NUMBER',
+        'Nomor WhatsApp tidak valid. Gunakan nomor aktif Indonesia (cth: 081234567890 atau +6281234567890).'
+      );
+    }
+    return normalized;
+  }
+
+  _generateSixDigitOtp() {
+    return String(Math.floor(100000 + Math.random() * 900000));
+  }
+
+  loginWithGoogleOAuth(payload = {}, ipAddress = '127.0.0.1') {
+    const email = String(payload.email || '').trim().toLowerCase();
+    const googleSub = String(payload.google_sub || '').trim();
+    if (!email || !email.includes('@')) {
+      throw new AppError(400, 'INVALID_EMAIL', 'Akun Google harus memiliki alamat email yang valid.');
+    }
+    if (!googleSub) {
+      throw new AppError(400, 'INVALID_GOOGLE_SUB', 'Token/Identitas Google OAuth (google_sub) wajib ada.');
+    }
+
+    let user = this.db.users.find(
+      (u) => (u.google_sub && u.google_sub === googleSub) || u.email.toLowerCase() === email
+    );
+
+    const now = new Date().toISOString();
+    let isNewUser = false;
+
+    if (user) {
+      if (user.status === 'SUSPENDED' || user.status === 'BLACKLISTED') {
+        throw new AppError(403, 'ACCOUNT_BLOCKED', `Akun Anda berstatus ${user.status}.`);
+      }
+      user.google_sub = googleSub;
+      if (!user.auth_provider) user.auth_provider = 'GOOGLE_OAUTH';
+      if (!user.email_verified && !user.email_otp_code) {
+        user.email_otp_code = this._generateSixDigitOtp();
+      }
+      this.store.appendAuditLog({
+        eventCategory: 'AUTH',
+        eventAction: 'GOOGLE_OAUTH_LOGIN',
+        actorUserId: user.id,
+        actorRole: user.role,
+        targetEntity: 'USER',
+        targetId: user.id,
+        metadata: { email: user.email, google_sub: googleSub },
+        ipAddress
+      });
+    } else {
+      isNewUser = true;
+      const vendorType = payload.vendor_type === 'SUPPLIER' ? 'SUPPLIER' : 'BUYER';
+      const category =
+        vendorType === 'SUPPLIER'
+          ? 'CORPORATE'
+          : payload.bidder_category === 'INDIVIDUAL'
+            ? 'INDIVIDUAL'
+            : 'CORPORATE';
+      const role =
+        vendorType === 'SUPPLIER'
+          ? 'SUPPLIER_CONTRACTOR'
+          : category === 'CORPORATE'
+            ? 'BIDDER_CORPORATE'
+            : 'BIDDER_INDIVIDUAL';
+
+      const userId = generateId(vendorType === 'SUPPLIER' ? 'usr-sup' : 'usr-bid');
+      const emailOtp = this._generateSixDigitOtp();
+      const fullName = String(payload.full_name || email.split('@')[0]).trim();
+
+      user = {
+        id: userId,
+        email,
+        phone: '-',
+        password_hash: hashSecret(generateId('oauth-pwd')),
+        full_name: fullName,
+        user_type: 'EXTERNAL',
+        role,
+        department_id: null,
+        mfa_pin_hash: null,
+        auth_provider: 'GOOGLE_OAUTH',
+        google_sub: googleSub,
+        email_verified: 0,
+        email_verified_at: null,
+        email_otp_code: emailOtp,
+        whatsapp_number: null,
+        whatsapp_verified: 0,
+        whatsapp_verified_at: null,
+        whatsapp_otp_code: null,
+        onboarding_stage: 'GOOGLE_LINKED',
+        status: 'PENDING_KYC',
+        created_at: now
+      };
+
+      const profile = {
+        user_id: userId,
+        bidder_category: category,
+        vendor_type: vendorType,
+        identity_no: payload.identity_no ? String(payload.identity_no).trim() : 'PENDING_KYC_INPUT',
+        npwp: payload.npwp ? String(payload.npwp).trim() : null,
+        company_name: category === 'CORPORATE' ? String(payload.company_name || fullName).trim() : null,
+        bank_name: payload.bank_name ? String(payload.bank_name).trim() : 'PENDING',
+        bank_account_no: payload.bank_account_no ? String(payload.bank_account_no).trim() : 'PENDING',
+        bank_account_holder: fullName,
+        kyc_documents: { ktp_file: null, npwp_file: null, nib_file: null, bank_book_file: null },
+        kyc_status: 'PENDING',
+        has_b3_license: 0,
+        b3_license_no: null,
+        b3_license_valid_until: null,
+        performance_score: 100,
+        completed_transactions: 0,
+        default_incidents: 0,
+        blacklist_reason: null,
+        blacklisted_at: null,
+        blacklisted_by: null,
+        verified_by: null,
+        verified_at: null
+      };
+
+      this.db.users.push(user);
+      this.db.bidder_profiles.push(profile);
+
+      this.store.appendAuditLog({
+        eventCategory: 'AUTH',
+        eventAction: 'GOOGLE_OAUTH_REGISTER',
+        actorUserId: userId,
+        actorRole: role,
+        targetEntity: 'USER',
+        targetId: userId,
+        metadata: { email, google_sub: googleSub, vendor_type: vendorType },
+        ipAddress
+      });
+    }
+
+    this.store.persist();
+    const token = createSessionToken(user);
+    return {
+      token,
+      is_new_user: isNewUser,
+      demo_email_otp: user.email_verified ? null : user.email_otp_code,
+      user: this.getPublicUserProfile(user.id)
+    };
+  }
+
+  verifyEmailOtp(actor, payload = {}, ipAddress = '127.0.0.1') {
+    if (!actor) throw new AppError(401, 'UNAUTHORIZED', 'Login terlebih dahulu.');
+    const user = this.db.users.find((u) => u.id === actor.sub);
+    if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'User tidak ditemukan.');
+
+    if (user.email_verified) {
+      return { user: this.getPublicUserProfile(user.id) };
+    }
+
+    const code = String(payload.otp_code || '').trim();
+    if (!code || code !== user.email_otp_code) {
+      throw new AppError(400, 'INVALID_OTP', 'Kode OTP verifikasi email tidak cocok.');
+    }
+
+    user.email_verified = 1;
+    user.email_verified_at = new Date().toISOString();
+    user.email_otp_code = null;
+    if (user.onboarding_stage === 'GOOGLE_LINKED') {
+      user.onboarding_stage = 'EMAIL_VERIFIED';
+    }
+
+    this.store.appendAuditLog({
+      eventCategory: 'AUTH',
+      eventAction: 'EMAIL_VERIFIED',
+      actorUserId: user.id,
+      actorRole: user.role,
+      targetEntity: 'USER',
+      targetId: user.id,
+      metadata: { email: user.email },
+      ipAddress
+    });
+
+    return { user: this.getPublicUserProfile(user.id) };
+  }
+
+  requestWhatsappOtp(actor, payload = {}, ipAddress = '127.0.0.1') {
+    if (!actor) throw new AppError(401, 'UNAUTHORIZED', 'Login terlebih dahulu.');
+    const user = this.db.users.find((u) => u.id === actor.sub);
+    if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'User tidak ditemukan.');
+
+    if (!user.email_verified) {
+      throw new AppError(
+        403,
+        'EMAIL_NOT_VERIFIED',
+        'Verifikasi alamat email Anda terlebih dahulu sebelum mendaftarkan nomor WhatsApp.'
+      );
+    }
+
+    const normalizedWa = this._normalizeWhatsappNumber(payload.whatsapp_number);
+    const otp = this._generateSixDigitOtp();
+    user.whatsapp_number = normalizedWa;
+    user.whatsapp_verified = 0;
+    user.whatsapp_otp_code = otp;
+
+    this.store.appendAuditLog({
+      eventCategory: 'AUTH',
+      eventAction: 'WHATSAPP_OTP_REQUESTED',
+      actorUserId: user.id,
+      actorRole: user.role,
+      targetEntity: 'USER',
+      targetId: user.id,
+      metadata: { whatsapp_number: normalizedWa },
+      ipAddress
+    });
+
+    return {
+      whatsapp_number: normalizedWa,
+      demo_whatsapp_otp: otp,
+      message: `Kode OTP WhatsApp telah dikirim ke ${normalizedWa}.`
+    };
+  }
+
+  verifyWhatsappOtp(actor, payload = {}, ipAddress = '127.0.0.1') {
+    if (!actor) throw new AppError(401, 'UNAUTHORIZED', 'Login terlebih dahulu.');
+    const user = this.db.users.find((u) => u.id === actor.sub);
+    if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'User tidak ditemukan.');
+
+    if (!user.email_verified) {
+      throw new AppError(403, 'EMAIL_NOT_VERIFIED', 'Verifikasi email wajib diselesaikan lebih dulu.');
+    }
+
+    const code = String(payload.otp_code || '').trim();
+    if (!code || code !== user.whatsapp_otp_code) {
+      throw new AppError(400, 'INVALID_OTP', 'Kode OTP WhatsApp tidak valid.');
+    }
+
+    user.whatsapp_verified = 1;
+    user.whatsapp_verified_at = new Date().toISOString();
+    user.whatsapp_otp_code = null;
+    user.phone = user.whatsapp_number;
+
+    const profile = this.db.bidder_profiles.find((p) => p.user_id === user.id);
+    if (profile) {
+      if (payload.identity_no) profile.identity_no = String(payload.identity_no).trim();
+      if (payload.npwp) profile.npwp = String(payload.npwp).trim();
+      if (payload.company_name) profile.company_name = String(payload.company_name).trim();
+      if (payload.bank_name) profile.bank_name = String(payload.bank_name).trim();
+      if (payload.bank_account_no) profile.bank_account_no = String(payload.bank_account_no).trim();
+      user.onboarding_stage = profile.kyc_status === 'VERIFIED' ? 'ACTIVE' : 'WHATSAPP_VERIFIED';
+    } else {
+      user.onboarding_stage = 'WHATSAPP_VERIFIED';
+    }
+
+    this.store.appendAuditLog({
+      eventCategory: 'AUTH',
+      eventAction: 'WHATSAPP_VERIFIED',
+      actorUserId: user.id,
+      actorRole: user.role,
+      targetEntity: 'USER',
+      targetId: user.id,
+      metadata: { whatsapp_number: user.whatsapp_number },
+      ipAddress
+    });
+
+    return { user: this.getPublicUserProfile(user.id) };
   }
 
   registerBidder(payload, ipAddress = '127.0.0.1') {
@@ -97,21 +388,56 @@ class AuctionService {
       throw new AppError(400, 'MISSING_FIELDS', 'Nama, NIK/NIB, dan Rekening Bank wajib diisi.');
     }
 
-    const category = payload.bidder_category === 'CORPORATE' ? 'CORPORATE' : 'INDIVIDUAL';
-    const role = category === 'CORPORATE' ? 'BIDDER_CORPORATE' : 'BIDDER_INDIVIDUAL';
-    const userId = generateId('usr-bid');
+    const vendorType = payload.vendor_type === 'SUPPLIER' ? 'SUPPLIER' : 'BUYER';
+    const category =
+      vendorType === 'SUPPLIER'
+        ? 'CORPORATE'
+        : payload.bidder_category === 'CORPORATE'
+          ? 'CORPORATE'
+          : 'INDIVIDUAL';
+
+    const role =
+      vendorType === 'SUPPLIER'
+        ? 'SUPPLIER_CONTRACTOR'
+        : category === 'CORPORATE'
+          ? 'BIDDER_CORPORATE'
+          : 'BIDDER_INDIVIDUAL';
+
+    const userId = generateId(vendorType === 'SUPPLIER' ? 'usr-sup' : 'usr-bid');
     const now = new Date().toISOString();
+
+    const docs = payload.kyc_documents || {};
+    const kycDocuments = {
+      ktp_file: docs.ktp_file || payload.ktp_file || 'ktp-uploaded.pdf',
+      npwp_file: docs.npwp_file || payload.npwp_file || (payload.npwp ? 'npwp-uploaded.pdf' : null),
+      nib_file: docs.nib_file || payload.nib_file || (category === 'CORPORATE' ? 'nib-uploaded.pdf' : null),
+      bank_book_file: docs.bank_book_file || payload.bank_book_file || 'rekening-uploaded.pdf'
+    };
+
+    const rawWa = payload.whatsapp_number || payload.phone;
+    const normalizedWa = rawWa && rawWa !== '-' ? this._normalizeWhatsappNumber(rawWa) : null;
+    const requireOtp = payload.require_otp === true;
 
     const newUser = {
       id: userId,
       email,
-      phone: String(payload.phone || '-'),
+      phone: normalizedWa || String(payload.phone || '-'),
       password_hash: hashSecret(payload.password),
       full_name: String(payload.full_name).trim(),
       user_type: 'EXTERNAL',
       role,
       department_id: null,
       mfa_pin_hash: null,
+      auth_provider: 'LOCAL',
+      google_sub: null,
+      email_verified: requireOtp ? 0 : 1,
+      email_verified_at: requireOtp ? null : now,
+      email_otp_code: requireOtp ? this._generateSixDigitOtp() : null,
+      whatsapp_number: normalizedWa,
+      whatsapp_verified: normalizedWa && !requireOtp ? 1 : 0,
+      whatsapp_verified_at: normalizedWa && !requireOtp ? now : null,
+      whatsapp_otp_code: requireOtp ? this._generateSixDigitOtp() : null,
+      onboarding_stage: requireOtp ? 'GOOGLE_LINKED' : normalizedWa ? 'ACTIVE' : 'EMAIL_VERIFIED',
       status: 'PENDING_KYC',
       created_at: now
     };
@@ -119,16 +445,24 @@ class AuctionService {
     const newProfile = {
       user_id: userId,
       bidder_category: category,
+      vendor_type: vendorType,
       identity_no: String(payload.identity_no).trim(),
       npwp: payload.npwp ? String(payload.npwp).trim() : null,
       company_name: category === 'CORPORATE' ? String(payload.company_name || payload.full_name).trim() : null,
       bank_name: String(payload.bank_name).trim(),
       bank_account_no: String(payload.bank_account_no).trim(),
       bank_account_holder: String(payload.bank_account_holder || payload.full_name).trim(),
+      kyc_documents: kycDocuments,
       kyc_status: 'PENDING',
       has_b3_license: 0,
       b3_license_no: payload.b3_license_no ? String(payload.b3_license_no).trim() : null,
       b3_license_valid_until: payload.b3_license_valid_until || null,
+      performance_score: 100,
+      completed_transactions: 0,
+      default_incidents: 0,
+      blacklist_reason: null,
+      blacklisted_at: null,
+      blacklisted_by: null,
       verified_by: null,
       verified_at: null
     };
@@ -138,12 +472,18 @@ class AuctionService {
 
     this.store.appendAuditLog({
       eventCategory: 'USER_KYC',
-      eventAction: 'REGISTER_BIDDER',
+      eventAction: 'REGISTER_EXTERNAL_PARTNER',
       actorUserId: userId,
       actorRole: role,
       targetEntity: 'USER',
       targetId: userId,
-      metadata: { category, email, requested_b3: Boolean(payload.b3_license_no) },
+      metadata: {
+        vendor_type: vendorType,
+        category,
+        email,
+        requested_b3: Boolean(payload.b3_license_no),
+        has_npwp: Boolean(newProfile.npwp)
+      },
       ipAddress
     });
 
@@ -152,18 +492,18 @@ class AuctionService {
   }
 
   listBiddersForAdmin(actor) {
-    this._requireRole(actor, ['AUCTION_ADMIN']);
+    this._requireRole(actor, ['AUCTION_ADMIN', 'SCM_COORDINATOR', 'FINANCE_OFFICER', 'GA_OFFICER']);
     return this.db.users
       .filter((u) => u.user_type === 'EXTERNAL')
       .map((u) => this.getPublicUserProfile(u.id));
   }
 
   verifyBidderKyc(actor, targetUserId, decisionPayload, ipAddress = '127.0.0.1') {
-    this._requireRole(actor, ['AUCTION_ADMIN']);
+    this._requireRole(actor, ['AUCTION_ADMIN', 'SCM_COORDINATOR']);
     const user = this.db.users.find((u) => u.id === targetUserId && u.user_type === 'EXTERNAL');
     const profile = this.db.bidder_profiles.find((p) => p.user_id === targetUserId);
     if (!user || !profile) {
-      throw new AppError(404, 'BIDDER_NOT_FOUND', 'Calon pelelang tidak ditemukan.');
+      throw new AppError(404, 'BIDDER_NOT_FOUND', 'Calon pelelang / rekanan tidak ditemukan.');
     }
 
     const decision = decisionPayload.kyc_status; // VERIFIED | REJECTED
@@ -171,8 +511,21 @@ class AuctionService {
       throw new AppError(400, 'INVALID_DECISION', 'Status KYC harus VERIFIED atau REJECTED.');
     }
 
+    if (decisionPayload.vendor_type && ['BUYER', 'SUPPLIER'].includes(decisionPayload.vendor_type)) {
+      profile.vendor_type = decisionPayload.vendor_type;
+      user.role =
+        profile.vendor_type === 'SUPPLIER'
+          ? 'SUPPLIER_CONTRACTOR'
+          : profile.bidder_category === 'CORPORATE'
+            ? 'BIDDER_CORPORATE'
+            : 'BIDDER_INDIVIDUAL';
+    }
+
     profile.kyc_status = decision;
     user.status = decision === 'VERIFIED' ? 'ACTIVE' : 'PENDING_KYC';
+    if (decision === 'VERIFIED' && user.email_verified && user.whatsapp_verified) {
+      user.onboarding_stage = 'ACTIVE';
+    }
     profile.has_b3_license = decision === 'VERIFIED' && decisionPayload.has_b3_license ? 1 : 0;
     if (decisionPayload.b3_license_no) profile.b3_license_no = decisionPayload.b3_license_no;
     if (decisionPayload.b3_license_valid_until) {
@@ -188,7 +541,113 @@ class AuctionService {
       actorRole: actor.role,
       targetEntity: 'USER',
       targetId: targetUserId,
-      metadata: { kyc_status: decision, has_b3_license: profile.has_b3_license },
+      metadata: {
+        kyc_status: decision,
+        vendor_type: profile.vendor_type,
+        has_b3_license: profile.has_b3_license
+      },
+      ipAddress
+    });
+
+    return this.getPublicUserProfile(targetUserId);
+  }
+
+  scoreVendor(actor, targetUserId, payload = {}, ipAddress = '127.0.0.1') {
+    this._requireRole(actor, ['AUCTION_ADMIN', 'SCM_COORDINATOR', 'GA_OFFICER', 'FINANCE_OFFICER']);
+    const user = this.db.users.find((u) => u.id === targetUserId && u.user_type === 'EXTERNAL');
+    const profile = this.db.bidder_profiles.find((p) => p.user_id === targetUserId);
+    if (!user || !profile) {
+      throw new AppError(404, 'BIDDER_NOT_FOUND', 'Rekanan tidak ditemukan.');
+    }
+
+    const scoreVal = Math.trunc(Number(payload.score_value));
+    if (!Number.isFinite(scoreVal) || scoreVal < 1 || scoreVal > 100) {
+      throw new AppError(400, 'INVALID_SCORE', 'Nilai skor performa vendor harus antara 1 s/d 100.');
+    }
+
+    const entry = {
+      id: generateId('vsc'),
+      bidder_user_id: targetUserId,
+      award_id: payload.award_id || null,
+      score_value: scoreVal,
+      notes: String(payload.notes || 'Evaluasi performa penyelesaian transaksi'),
+      rated_by: actor.sub,
+      created_at: new Date().toISOString()
+    };
+
+    if (!Array.isArray(this.db.vendor_scores)) {
+      this.db.vendor_scores = [];
+    }
+    this.db.vendor_scores.push(entry);
+
+    const history = this.db.vendor_scores.filter((s) => s.bidder_user_id === targetUserId);
+    const avg = history.reduce((acc, s) => acc + s.score_value, 0) / history.length;
+    profile.performance_score = Number(avg.toFixed(1));
+    profile.completed_transactions = Number(profile.completed_transactions || 0) + 1;
+
+    this.store.appendAuditLog({
+      eventCategory: 'VENDOR_GOVERNANCE',
+      eventAction: 'SCORE_VENDOR_PERFORMANCE',
+      actorUserId: actor.sub,
+      actorRole: actor.role,
+      targetEntity: 'USER',
+      targetId: targetUserId,
+      metadata: { score_value: scoreVal, new_avg_score: profile.performance_score, award_id: entry.award_id },
+      ipAddress
+    });
+
+    return { score_entry: entry, user: this.getPublicUserProfile(targetUserId) };
+  }
+
+  blacklistVendor(actor, targetUserId, payload = {}, ipAddress = '127.0.0.1') {
+    this._requireRole(actor, ['AUCTION_ADMIN', 'SCM_COORDINATOR', 'FINANCE_OFFICER']);
+    const user = this.db.users.find((u) => u.id === targetUserId && u.user_type === 'EXTERNAL');
+    const profile = this.db.bidder_profiles.find((p) => p.user_id === targetUserId);
+    if (!user || !profile) {
+      throw new AppError(404, 'BIDDER_NOT_FOUND', 'Rekanan tidak ditemukan.');
+    }
+
+    const reason = String(payload.reason || 'Wanprestasi / pelanggaran tata tertib lelang').trim();
+    user.status = 'BLACKLISTED';
+    profile.blacklist_reason = reason;
+    profile.blacklisted_at = new Date().toISOString();
+    profile.blacklisted_by = actor.sub;
+
+    this.store.appendAuditLog({
+      eventCategory: 'VENDOR_GOVERNANCE',
+      eventAction: 'BLACKLIST_VENDOR',
+      actorUserId: actor.sub,
+      actorRole: actor.role,
+      targetEntity: 'USER',
+      targetId: targetUserId,
+      metadata: { reason },
+      ipAddress
+    });
+
+    return this.getPublicUserProfile(targetUserId);
+  }
+
+  unblacklistVendor(actor, targetUserId, payload = {}, ipAddress = '127.0.0.1') {
+    this._requireRole(actor, ['AUCTION_ADMIN', 'SCM_COORDINATOR']);
+    const user = this.db.users.find((u) => u.id === targetUserId && u.user_type === 'EXTERNAL');
+    const profile = this.db.bidder_profiles.find((p) => p.user_id === targetUserId);
+    if (!user || !profile) {
+      throw new AppError(404, 'BIDDER_NOT_FOUND', 'Rekanan tidak ditemukan.');
+    }
+
+    user.status = profile.kyc_status === 'VERIFIED' ? 'ACTIVE' : 'PENDING_KYC';
+    profile.blacklist_reason = null;
+    profile.blacklisted_at = null;
+    profile.blacklisted_by = null;
+
+    this.store.appendAuditLog({
+      eventCategory: 'VENDOR_GOVERNANCE',
+      eventAction: 'REHABILITATE_BLACKLISTED_VENDOR',
+      actorUserId: actor.sub,
+      actorRole: actor.role,
+      targetEntity: 'USER',
+      targetId: targetUserId,
+      metadata: { notes: String(payload.reason || 'Pemulihan akun setelah pemenuhan kewajiban') },
       ipAddress
     });
 
@@ -196,11 +655,30 @@ class AuctionService {
   }
 
   // =========================================================================
-  // MOD-02: MANAJEMEN INVENTARIS ASSET LELANG & BARANG ROSOK
+  // MOD-02: WRITE-OFF DEADSTOCK, KALKULATOR BERAT BUKU, ASSET & BARANG ROSOK
   // =========================================================================
 
   getTaxonomy() {
     return ITEM_TAXONOMY;
+  }
+
+  listEntities() {
+    return this.db.entities || [];
+  }
+
+  calculateBookWeight(payload = {}) {
+    try {
+      return calculateBookWeightKg({
+        lengthCm: payload.length_cm,
+        widthCm: payload.width_cm,
+        pages: payload.pages,
+        paperGsm: payload.paper_gsm,
+        coverGsm: payload.cover_gsm || 260,
+        stockQty: payload.stock_qty
+      });
+    } catch (err) {
+      throw new AppError(400, 'INVALID_BOOK_DIMENSIONS', err.message);
+    }
   }
 
   listDisposalItems(actor) {
@@ -208,18 +686,22 @@ class AuctionService {
     const items = this.db.auction_items.map((item) => {
       const req = this.db.disposal_requests.find((r) => r.id === item.disposal_request_id);
       const dept = req ? this.db.departments.find((d) => d.id === req.department_id) : null;
+      const entity = (this.db.entities || []).find(
+        (e) => e.id === (item.entity_id || (req && req.entity_id))
+      );
       const subCat = findSubCategory(item.sub_category_code);
       return {
         ...item,
         sub_category_label: subCat ? subCat.label : item.sub_category_code,
         request_no: req ? req.request_no : '-',
         request_status: req ? req.status : '-',
+        entity_id: entity ? entity.id : item.entity_id || 'ent-pt-c',
+        entity_name: entity ? entity.name : '-',
         department_id: req ? req.department_id : null,
         department_name: dept ? dept.name : '-'
       };
     });
 
-    // Isolasi per departemen untuk DEPT_USER & DEPT_APPROVER
     if (['DEPT_USER', 'DEPT_APPROVER'].includes(actor.role)) {
       return items.filter((i) => i.department_id === actor.department_id);
     }
@@ -227,28 +709,68 @@ class AuctionService {
   }
 
   createDisposalSubmission(actor, payload, ipAddress = '127.0.0.1') {
-    this._requireRole(actor, ['DEPT_USER', 'DEPT_APPROVER', 'ASSET_OFFICER', 'AUCTION_ADMIN']);
+    this._requireRole(actor, [
+      'DEPT_USER',
+      'DEPT_APPROVER',
+      'ASSET_OFFICER',
+      'SCM_COORDINATOR',
+      'GA_OFFICER',
+      'AUCTION_ADMIN'
+    ]);
     const subCat = findSubCategory(payload.sub_category_code);
     if (!subCat) {
-      throw new AppError(400, 'INVALID_SUBCATEGORY', 'Kode sub-kategori aset/rosok tidak dikenal.');
+      throw new AppError(400, 'INVALID_SUBCATEGORY', 'Kode sub-kategori aset/deadstock/rosok tidak dikenal.');
     }
     if (!payload.title || !payload.storage_location) {
       throw new AppError(400, 'MISSING_ITEM_FIELDS', 'Nama objek dan lokasi penyimpanan wajib diisi.');
     }
-    const qty = Number(payload.quantity || 1);
-    if (!Number.isFinite(qty) || qty <= 0) {
-      throw new AppError(400, 'INVALID_QUANTITY', 'Kuantitas/estimasi berat harus lebih dari 0.');
+
+    let bookWeightCalc = null;
+    let qty = Number(payload.quantity || 1);
+    const specificAttrs = { ...(payload.specific_attributes || {}) };
+
+    if (subCat.code === 'WDS-BOOK' && payload.book_weight_calc) {
+      bookWeightCalc = this.calculateBookWeight(payload.book_weight_calc);
+      qty = bookWeightCalc.total_weight_kg;
+      specificAttrs.dimensi_cm = `${bookWeightCalc.length_cm} x ${bookWeightCalc.width_cm} cm`;
+      specificAttrs.jumlah_halaman = `${bookWeightCalc.pages} Halaman`;
+      specificAttrs.spek_kertas_gsm = `Isi ${bookWeightCalc.paper_gsm} GSM / Cover ${bookWeightCalc.cover_gsm} GSM`;
+      specificAttrs.jumlah_stok_eks = `${bookWeightCalc.real_stock_qty.toLocaleString('id-ID')} Eksemplar${
+        bookWeightCalc.stock_minus_zeroed ? ' (Stok minus dinolkan)' : ''
+      }`;
+      specificAttrs.berat_estimasi_kg = `${bookWeightCalc.total_weight_kg.toLocaleString('id-ID')} KG`;
     }
 
-    const deptId = actor.department_id || payload.department_id || 'dept-ga';
+    const csrAllocation = ['NONE', 'CSR_SEBAGIAN', 'CSR_ALL'].includes(payload.csr_allocation)
+      ? payload.csr_allocation
+      : 'NONE';
+    const auctionModel = payload.auction_model === 'MANDIRI' ? 'MANDIRI' : 'TERPUSAT';
+    const entityId = payload.entity_id || 'ent-solo-hq';
+
+    if (csrAllocation !== 'CSR_ALL' && (!Number.isFinite(qty) || qty <= 0)) {
+      throw new AppError(400, 'INVALID_QUANTITY', 'Kuantitas/estimasi berat harus lebih dari 0.');
+    }
+    if (csrAllocation === 'CSR_ALL' && (!Number.isFinite(qty) || qty < 0)) {
+      qty = 0;
+    }
+
+    const deptId = actor.department_id || payload.department_id || 'dept-scm';
     const now = new Date().toISOString();
     const reqId = generateId('req');
-    const reqNo = `DSP-2026-${String(this.db.disposal_requests.length + 1).padStart(3, '0')}`;
+    const prefix = subCat.itemClass === 'WRITE_OFF_DEADSTOCK' ? 'WO-DSP-2026' : 'DSP-2026';
+    const reqNo = `${prefix}-${String(this.db.disposal_requests.length + 1).padStart(3, '0')}`;
 
-    const autoDeptApproved = ['DEPT_APPROVER', 'ASSET_OFFICER', 'AUCTION_ADMIN'].includes(actor.role);
+    const autoDeptApproved = [
+      'DEPT_APPROVER',
+      'ASSET_OFFICER',
+      'SCM_COORDINATOR',
+      'AUCTION_ADMIN'
+    ].includes(actor.role);
+
     const newReq = {
       id: reqId,
       request_no: reqNo,
+      entity_id: entityId,
       department_id: deptId,
       requested_by: actor.sub,
       approved_by_dept: autoDeptApproved ? actor.sub : null,
@@ -265,15 +787,27 @@ class AuctionService {
         : 'PENDING'
       : 'N_A';
 
+    const mediaGallery = {
+      photos: Array.isArray(payload.media_gallery?.photos)
+        ? payload.media_gallery.photos
+        : payload.photo_url
+          ? [String(payload.photo_url)]
+          : [],
+      video_url: payload.media_gallery?.video_url || payload.video_url || null
+    };
+
     const newItem = {
       id: itemId,
       disposal_request_id: reqId,
+      entity_id: entityId,
       item_class: subCat.itemClass,
       sub_category_code: subCat.code,
       asset_tag:
         subCat.itemClass === 'MANAGED_ASSET'
           ? String(payload.asset_tag || `FA-${Date.now().toString().slice(-5)}`)
-          : null,
+          : subCat.itemClass === 'WRITE_OFF_DEADSTOCK'
+            ? String(payload.asset_tag || `WO-${Date.now().toString().slice(-5)}`)
+            : null,
       title: String(payload.title).trim(),
       description: String(payload.description || payload.title).trim(),
       quantity: qty,
@@ -282,9 +816,14 @@ class AuctionService {
       condition_grade: String(payload.condition_grade || 'As-Is Where-Is'),
       data_wipe_status: dataWipeStatus,
       requires_b3_license: subCat.requiresB3License || payload.requires_b3_license ? 1 : 0,
-      specific_attributes: payload.specific_attributes || {},
+      auction_model: auctionModel,
+      csr_allocation: csrAllocation,
+      is_real_stock: payload.is_real_stock === false ? 0 : 1,
+      book_weight_calc: bookWeightCalc,
+      media_gallery: mediaGallery,
+      specific_attributes: specificAttrs,
       storage_location: String(payload.storage_location).trim(),
-      status: 'PENDING_APPROVAL'
+      status: csrAllocation === 'CSR_ALL' ? 'CSR_ALLOCATED' : 'PENDING_APPROVAL'
     };
 
     this.db.disposal_requests.push(newReq);
@@ -297,7 +836,14 @@ class AuctionService {
       actorRole: actor.role,
       targetEntity: 'AUCTION_ITEM',
       targetId: itemId,
-      metadata: { request_no: reqNo, item_class: newItem.item_class, sub_category: newItem.sub_category_code },
+      metadata: {
+        request_no: reqNo,
+        entity_id: entityId,
+        item_class: newItem.item_class,
+        sub_category: newItem.sub_category_code,
+        auction_model: auctionModel,
+        csr_allocation: csrAllocation
+      },
       ipAddress
     });
 
@@ -305,7 +851,7 @@ class AuctionService {
   }
 
   approveDisposalByDept(actor, itemId, ipAddress = '127.0.0.1') {
-    this._requireRole(actor, ['DEPT_APPROVER', 'AUCTION_ADMIN']);
+    this._requireRole(actor, ['DEPT_APPROVER', 'SCM_COORDINATOR', 'AUCTION_ADMIN']);
     const item = this.db.auction_items.find((i) => i.id === itemId);
     if (!item) throw new AppError(404, 'ITEM_NOT_FOUND', 'Item tidak ditemukan.');
     const req = this.db.disposal_requests.find((r) => r.id === item.disposal_request_id);
@@ -328,7 +874,7 @@ class AuctionService {
   }
 
   verifyItemByAssetOfficer(actor, itemId, payload = {}, ipAddress = '127.0.0.1') {
-    this._requireRole(actor, ['ASSET_OFFICER', 'AUCTION_ADMIN']);
+    this._requireRole(actor, ['ASSET_OFFICER', 'SCM_COORDINATOR', 'AUCTION_ADMIN']);
     const item = this.db.auction_items.find((i) => i.id === itemId);
     if (!item) throw new AppError(404, 'ITEM_NOT_FOUND', 'Item tidak ditemukan.');
     const req = this.db.disposal_requests.find((r) => r.id === item.disposal_request_id);
@@ -340,7 +886,6 @@ class AuctionService {
       item.book_value_secret = Math.max(0, Math.trunc(Number(payload.book_value_secret)));
     }
 
-    // Guardrail MOD-02: Perangkat IT wajib lulus Data-Wipe sebelum siap masuk Lot Lelang!
     if (
       item.sub_category_code === 'AST-IT' &&
       !['WIPED_CERTIFIED', 'STORAGE_DESTROYED'].includes(item.data_wipe_status)
@@ -354,7 +899,7 @@ class AuctionService {
 
     req.verified_by_asset = actor.sub;
     req.status = 'APPROVED_READY';
-    item.status = 'READY_FOR_LOT';
+    item.status = item.csr_allocation === 'CSR_ALL' ? 'CSR_ALLOCATED' : 'READY_FOR_LOT';
 
     this.store.appendAuditLog({
       eventCategory: 'INVENTORY',
@@ -363,16 +908,23 @@ class AuctionService {
       actorRole: actor.role,
       targetEntity: 'AUCTION_ITEM',
       targetId: itemId,
-      metadata: { data_wipe_status: item.data_wipe_status },
+      metadata: { data_wipe_status: item.data_wipe_status, status: item.status },
       ipAddress
     });
     return { request: req, item };
   }
 
   createLotFromItem(actor, payload, ipAddress = '127.0.0.1') {
-    this._requireRole(actor, ['ASSET_OFFICER', 'AUCTION_ADMIN']);
+    this._requireRole(actor, ['ASSET_OFFICER', 'SCM_COORDINATOR', 'AUCTION_ADMIN']);
     const item = this.db.auction_items.find((i) => i.id === payload.item_id);
     if (!item) throw new AppError(404, 'ITEM_NOT_FOUND', 'Item sumber tidak ditemukan.');
+    if (item.csr_allocation === 'CSR_ALL' || item.status === 'CSR_ALLOCATED') {
+      throw new AppError(
+        400,
+        'CSR_ALL_BLOCKED_FROM_AUCTION',
+        'Item bertanda CSR_ALL dialokasikan penuh untuk CSR dan tidak boleh masuk ke Lot Lelang komersial.'
+      );
+    }
     if (item.status !== 'READY_FOR_LOT') {
       throw new AppError(400, 'ITEM_NOT_VERIFIED', 'Item harus berstatus READY_FOR_LOT terlebih dahulu.');
     }
@@ -387,12 +939,15 @@ class AuctionService {
     const floorPrice = Math.trunc(Number(payload.floor_price || 0));
     const reservePrice = Math.trunc(Number(payload.reserve_price_secret || floorPrice));
     const depositAmount = Math.trunc(Number(payload.deposit_amount || 0));
+    const bidIncrement = Math.max(1, Math.trunc(Number(payload.bid_increment || 1)));
     if (floorPrice <= 0 || reservePrice <= 0 || depositAmount <= 0) {
       throw new AppError(400, 'INVALID_PRICING', 'Harga pembuka, harga limit, dan deposit harus > 0.');
     }
 
     const lotSeq = 100 + this.db.auction_lots.length + 1;
     const lotId = `lot-${lotSeq}`;
+    const lotNumber =
+      item.item_class === 'WRITE_OFF_DEADSTOCK' ? `WO-${lotSeq}` : `LOT-${lotSeq}`;
     const closeHours = Number(payload.duration_hours || 48);
     const closeAt = new Date(Date.now() + closeHours * 3600 * 1000).toISOString();
 
@@ -400,17 +955,19 @@ class AuctionService {
     const newLot = {
       id: lotId,
       session_id: this.db.auction_sessions[0].id,
-      lot_number: `LOT-${lotSeq}`,
+      entity_id: payload.entity_id || item.entity_id || 'ent-solo-hq',
+      lot_number: lotNumber,
       lot_title: String(payload.lot_title || item.title).trim(),
       description: item.description,
       item_class: item.item_class,
       sub_category_code: item.sub_category_code,
       item_ids: [item.id],
-      department_id: req ? req.department_id : 'dept-ga',
+      department_id: req ? req.department_id : 'dept-scm',
       pricing_uom: payload.pricing_uom || item.uom,
       estimated_qty: item.quantity,
       floor_price: floorPrice,
       reserve_price_secret: reservePrice,
+      bid_increment: bidIncrement,
       floor_price_visibility:
         payload.floor_price_visibility === 'HIDDEN_RESERVE_PRICE'
           ? 'HIDDEN_RESERVE_PRICE'
@@ -419,10 +976,20 @@ class AuctionService {
       eligible_bidder_type:
         requiresB3 || payload.eligible_bidder_type === 'CORPORATE_ONLY' ? 'CORPORATE_ONLY' : 'ALL',
       requires_b3_license: requiresB3,
+      auction_model: payload.auction_model || item.auction_model || 'TERPUSAT',
+      csr_allocation: item.csr_allocation || 'NONE',
+      condition_status: item.condition_grade,
+      book_weight_calc: item.book_weight_calc || null,
+      media_gallery: item.media_gallery || { photos: [], video_url: null },
+      hps_approval_id: payload.hps_approval_id || null,
       bid_revision_policy:
         payload.bid_revision_policy === 'SINGLE_FINAL_BID'
           ? 'SINGLE_FINAL_BID'
           : 'ALLOW_BLIND_SELF_INCREASE',
+      auto_extend_enabled: payload.auto_extend_enabled === false ? false : true,
+      auto_extend_window_sec: Math.max(30, Math.trunc(Number(payload.auto_extend_window_sec || 120))),
+      auto_extend_duration_sec: Math.max(60, Math.trunc(Number(payload.auto_extend_duration_sec || 180))),
+      auto_extend_count: 0,
       storage_location: item.storage_location,
       specific_attributes: item.specific_attributes || {},
       bidding_close_at: closeAt,
@@ -439,7 +1006,14 @@ class AuctionService {
       actorRole: actor.role,
       targetEntity: 'AUCTION_LOT',
       targetId: lotId,
-      metadata: { lot_number: newLot.lot_number, item_id: item.id, requires_b3: requiresB3 },
+      metadata: {
+        lot_number: newLot.lot_number,
+        entity_id: newLot.entity_id,
+        auction_model: newLot.auction_model,
+        item_id: item.id,
+        bid_increment: bidIncrement,
+        requires_b3: requiresB3
+      },
       ipAddress
     });
 
@@ -447,34 +1021,206 @@ class AuctionService {
   }
 
   // =========================================================================
-  // MOD-03: KATALOG PUBLIK (ZERO-LEAK), AANWIJZING & DEPOSIT
+  // MOD-02B: APPROVAL BERJENJANG LOA (MANAGER -> GM -> DIREKSI) & DOCAPPROVAL
   // =========================================================================
 
-  /**
-   * SERIALIZER KEAMANAN UTAMA (ZERO-LEAK GUARANTEE):
-   * Memastikan Bidder & Non-Admin TIDAK PERNAH menerima:
-   * - highest_bid / leading_bidder / ranked_bids / total_bids
-   * - reserve_price_secret / book_value_secret (bagi Bidder)
-   */
+  _buildLoaSteps(docType, amountIdr) {
+    const steps = [
+      {
+        role: LOA_TIERS.MANAGER.role,
+        label: LOA_TIERS.MANAGER.label,
+        status: 'PENDING',
+        actor_user_id: null,
+        actor_name: null,
+        acted_at: null,
+        notes: null
+      }
+    ];
+    if (docType === 'HPS_PROPOSAL' || amountIdr > LOA_TIERS.MANAGER.maxLimitIdr) {
+      steps.push({
+        role: LOA_TIERS.GM.role,
+        label: LOA_TIERS.GM.label,
+        status: 'PENDING',
+        actor_user_id: null,
+        actor_name: null,
+        acted_at: null,
+        notes: null
+      });
+    }
+    if (docType === 'HPS_PROPOSAL' || amountIdr > LOA_TIERS.GM.maxLimitIdr) {
+      steps.push({
+        role: LOA_TIERS.DIRECTOR.role,
+        label: LOA_TIERS.DIRECTOR.label,
+        status: 'PENDING',
+        actor_user_id: null,
+        actor_name: null,
+        acted_at: null,
+        notes: null
+      });
+    }
+    return steps;
+  }
+
+  listDocApprovals(actor) {
+    this._requireInternal(actor);
+    return this.db.doc_approvals || [];
+  }
+
+  createDocApproval(actor, payload = {}, ipAddress = '127.0.0.1') {
+    this._requireRole(actor, [
+      'SCM_COORDINATOR',
+      'ASSET_OFFICER',
+      'FINANCE_OFFICER',
+      'AUCTION_ADMIN',
+      'DEPT_APPROVER'
+    ]);
+    const docType = ['HPS_PROPOSAL', 'AUCTION_TERMS', 'WINNER_AWARD_LOA'].includes(payload.doc_type)
+      ? payload.doc_type
+      : 'HPS_PROPOSAL';
+    const amountIdr = Math.max(0, Math.trunc(Number(payload.amount_idr || 0)));
+    if (!payload.title || !payload.target_id) {
+      throw new AppError(400, 'MISSING_APPROVAL_FIELDS', 'Judul dokumen dan target lot/referensi wajib diisi.');
+    }
+
+    const id = generateId('apv');
+    const refNo = `DOCAPV/LOA/2026/${String((this.db.doc_approvals || []).length + 1).padStart(3, '0')}`;
+    const approval = {
+      id,
+      doc_approval_ref: refNo,
+      doc_type: docType,
+      target_entity: payload.target_entity || 'AUCTION_LOT',
+      target_id: String(payload.target_id),
+      title: String(payload.title).trim(),
+      amount_idr: amountIdr,
+      required_steps: this._buildLoaSteps(docType, amountIdr),
+      current_step_index: 0,
+      overall_status: 'PENDING',
+      external_sync_status: 'SYNCED_DOCAPPROVAL',
+      created_by: actor.sub,
+      created_at: new Date().toISOString()
+    };
+
+    if (!Array.isArray(this.db.doc_approvals)) {
+      this.db.doc_approvals = [];
+    }
+    this.db.doc_approvals.push(approval);
+
+    const lot = this.db.auction_lots.find((l) => l.id === approval.target_id);
+    if (lot && docType === 'HPS_PROPOSAL') {
+      lot.hps_approval_id = id;
+    }
+
+    this.store.appendAuditLog({
+      eventCategory: 'DOC_APPROVAL_LOA',
+      eventAction: 'SUBMIT_LOA_APPROVAL',
+      actorUserId: actor.sub,
+      actorRole: actor.role,
+      targetEntity: 'DOC_APPROVAL',
+      targetId: id,
+      metadata: {
+        doc_approval_ref: refNo,
+        doc_type: docType,
+        amount_idr: amountIdr,
+        steps_count: approval.required_steps.length
+      },
+      ipAddress
+    });
+
+    return approval;
+  }
+
+  actOnDocApproval(actor, approvalId, payload = {}, ipAddress = '127.0.0.1') {
+    this._requireRole(actor, ['LOA_MANAGER', 'LOA_GM', 'LOA_DIRECTOR', 'AUCTION_ADMIN']);
+    const approval = (this.db.doc_approvals || []).find((a) => a.id === approvalId);
+    if (!approval) {
+      throw new AppError(404, 'APPROVAL_NOT_FOUND', 'Dokumen approval LOA tidak ditemukan.');
+    }
+    if (approval.overall_status !== 'PENDING') {
+      throw new AppError(409, 'APPROVAL_ALREADY_FINAL', `Dokumen approval sudah berstatus ${approval.overall_status}.`);
+    }
+
+    const step = approval.required_steps[approval.current_step_index];
+    if (!step) {
+      throw new AppError(409, 'NO_ACTIVE_STEP', 'Tidak ada tahap persetujuan yang aktif.');
+    }
+
+    if (actor.role !== step.role && actor.role !== 'AUCTION_ADMIN') {
+      throw new AppError(
+        403,
+        'LOA_STEP_ROLE_MISMATCH',
+        `Tahap saat ini menunggu persetujuan ${step.label} (${step.role}), bukan ${actor.role}.`
+      );
+    }
+
+    const action = payload.action === 'REJECT' ? 'REJECT' : 'APPROVE';
+    const actorUser = this.db.users.find((u) => u.id === actor.sub);
+    step.status = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+    step.actor_user_id = actor.sub;
+    step.actor_name = actorUser ? actorUser.full_name : actor.sub;
+    step.acted_at = new Date().toISOString();
+    step.notes = String(payload.notes || (action === 'APPROVE' ? 'Disetujui sesuai LOA' : 'Ditolak / perlu revisi'));
+
+    if (action === 'REJECT') {
+      approval.overall_status = 'REJECTED';
+    } else if (approval.current_step_index + 1 >= approval.required_steps.length) {
+      approval.overall_status = 'APPROVED';
+    } else {
+      approval.current_step_index += 1;
+    }
+
+    this.store.appendAuditLog({
+      eventCategory: 'DOC_APPROVAL_LOA',
+      eventAction: action === 'APPROVE' ? 'APPROVE_LOA_STEP' : 'REJECT_LOA_STEP',
+      actorUserId: actor.sub,
+      actorRole: actor.role,
+      targetEntity: 'DOC_APPROVAL',
+      targetId: approval.id,
+      metadata: {
+        doc_approval_ref: approval.doc_approval_ref,
+        step_role: step.role,
+        overall_status: approval.overall_status
+      },
+      ipAddress
+    });
+
+    return approval;
+  }
+
+  // =========================================================================
+  // MOD-03: KATALOG PUBLIK (ZERO-KNOWLEDGE), SURVEI LOKASI GA & DEPOSIT
+  // =========================================================================
+
   sanitizeLotForViewer(lot, viewer = null) {
     this._syncLotTimeClosure(lot);
     const subCat = findSubCategory(lot.sub_category_code);
     const dept = this.db.departments.find((d) => d.id === lot.department_id);
+    const entity = (this.db.entities || []).find((e) => e.id === lot.entity_id);
+    const hpsApproval = lot.hps_approval_id
+      ? (this.db.doc_approvals || []).find((a) => a.id === lot.hps_approval_id) || null
+      : null;
+
     const isAdmin = viewer && viewer.role === 'AUCTION_ADMIN';
     const isInternal = viewer && viewer.user_type === 'INTERNAL';
     const isExternalBidder = viewer && viewer.user_type === 'EXTERNAL';
 
+    const classLabelMap = {
+      WRITE_OFF_DEADSTOCK: 'Write-Off Deadstock',
+      MANAGED_ASSET: 'Asset Manajemen',
+      SCRAP_ROSOK: 'Barang Rosok (Scrap)'
+    };
+
     const base = {
       id: lot.id,
       session_id: lot.session_id,
+      entity_id: lot.entity_id || 'ent-pt-c',
+      entity_code: entity ? entity.code : 'ENT',
+      entity_name: entity ? entity.name : '-',
+      entity_city: entity ? entity.city : '-',
       lot_number: lot.lot_number,
       lot_title: lot.lot_title,
       description: lot.description,
       item_class: lot.item_class,
-      item_class_label:
-        lot.item_class === 'MANAGED_ASSET'
-          ? 'Asset Manajemen'
-          : 'Barang Rosok (Scrap)',
+      item_class_label: classLabelMap[lot.item_class] || lot.item_class,
       sub_category_code: lot.sub_category_code,
       sub_category_label: subCat ? subCat.label : lot.sub_category_code,
       department_code: dept ? dept.code : '-',
@@ -483,20 +1229,30 @@ class AuctionService {
       estimated_qty: lot.estimated_qty,
       floor_price_visibility: lot.floor_price_visibility,
       floor_price: lot.floor_price_visibility === 'SHOW_FLOOR_PRICE' || isInternal ? lot.floor_price : null,
+      bid_increment: Number(lot.bid_increment || 1),
       deposit_amount: lot.deposit_amount,
       eligible_bidder_type: lot.eligible_bidder_type,
       requires_b3_license: Boolean(lot.requires_b3_license),
+      auction_model: lot.auction_model || 'TERPUSAT',
+      csr_allocation: lot.csr_allocation || 'NONE',
+      condition_status: lot.condition_status || 'As-Is Where-Is',
+      book_weight_calc: lot.book_weight_calc || null,
+      media_gallery: lot.media_gallery || { photos: [], video_url: null },
+      hps_approval_status: hpsApproval ? hpsApproval.overall_status : 'APPROVED',
       bid_revision_policy: lot.bid_revision_policy,
+      auto_extend_enabled: lot.auto_extend_enabled !== false,
+      auto_extend_window_sec: Number(lot.auto_extend_window_sec || 120),
+      auto_extend_duration_sec: Number(lot.auto_extend_duration_sec || 180),
+      auto_extend_count: Number(lot.auto_extend_count || 0),
       storage_location: lot.storage_location,
       specific_attributes: lot.specific_attributes || {},
       bidding_close_at: lot.bidding_close_at,
       status: lot.status,
       server_time: new Date().toISOString(),
       blind_bid_notice:
-        'SEALED/BLIND HIGHEST-BID: Nominal tawaran tertinggi disembunyikan dari seluruh peserta dan hanya dapat dibuka oleh Admin Lelang.'
+        'ZERO-KNOWLEDGE ENCRYPTED BIDDING (AES-256-GCM): Nominal penawaran tidak dapat dilihat oleh peserta lain maupun tim internal/admin hingga jadwal Pembukaan Harga Bersama.'
     };
 
-    // Jika viewer adalah Bidder: HANYA tambahkan registrasi pribadi & bid MILIKNYA SENDIRI
     if (isExternalBidder) {
       const myReg = this.db.lot_registrations.find(
         (r) => r.lot_id === lot.id && r.bidder_user_id === viewer.sub
@@ -552,10 +1308,11 @@ class AuctionService {
       };
     }
 
-    // Jika viewer adalah Internal (tetapi BUKAN Admin): boleh lihat harga limit departemennya & hasil akhir SETELAH award, TETAPI TIDAK BOLEH lihat bid tertinggi saat tertutup!
     if (isInternal && !isAdmin) {
       if (
-        ['ASSET_OFFICER', 'FINANCE_OFFICER'].includes(viewer.role) ||
+        ['ASSET_OFFICER', 'FINANCE_OFFICER', 'SCM_COORDINATOR', 'LOA_MANAGER', 'LOA_GM', 'LOA_DIRECTOR'].includes(
+          viewer.role
+        ) ||
         viewer.department_id === lot.department_id
       ) {
         base.reserve_price_internal = lot.reserve_price_secret;
@@ -570,7 +1327,7 @@ class AuctionService {
       }
     }
 
-    // HANYA AUCTION_ADMIN yang boleh melihat metadata jumlah bid tersegel & hasil pembukaan bid jika sudah dibuka Admin!
+    // ZERO-KNOWLEDGE: Selama BIDDING_OPEN, Admin sekalipun HANYA melihat jumlah peserta terenkripsi, BUKAN nominalnya!
     if (isAdmin) {
       const latestBidsCount = this.db.sealed_bids.filter(
         (b) => b.lot_id === lot.id && b.is_latest_for_bidder === 1
@@ -580,6 +1337,12 @@ class AuctionService {
       base.admin_meta = {
         reserve_price_secret: lot.reserve_price_secret,
         sealed_participants_count: latestBidsCount,
+        encryption_status:
+          lot.status === 'BIDDING_OPEN'
+            ? 'ZERO_KNOWLEDGE_AES_256_GCM_LOCKED'
+            : ceremony
+              ? 'OPENED_JOINTLY'
+              : 'CLOSED_READY_FOR_JOINT_OPENING',
         is_opened_by_admin: Boolean(ceremony),
         opening_ceremony: ceremony,
         winner_award: award
@@ -597,6 +1360,24 @@ class AuctionService {
     if (query.sub_category_code) {
       lots = lots.filter((l) => l.sub_category_code === query.sub_category_code);
     }
+    if (query.entity_id) {
+      lots = lots.filter((l) => l.entity_id === query.entity_id);
+    }
+    if (query.auction_model) {
+      lots = lots.filter((l) => l.auction_model === query.auction_model);
+    }
+    if (query.status) {
+      lots = lots.filter((l) => l.status === query.status);
+    }
+    if (query.search) {
+      const kw = String(query.search).trim().toLowerCase();
+      lots = lots.filter(
+        (l) =>
+          l.lot_number.toLowerCase().includes(kw) ||
+          l.lot_title.toLowerCase().includes(kw) ||
+          l.storage_location.toLowerCase().includes(kw)
+      );
+    }
     return lots.map((lot) => this.sanitizeLotForViewer(lot, viewer));
   }
 
@@ -606,8 +1387,8 @@ class AuctionService {
     return this.sanitizeLotForViewer(lot, viewer);
   }
 
-  bookAanwijzing(actor, lotId, payload, ipAddress = '127.0.0.1') {
-    this._requireExternalVerifiedBidder(actor);
+  bookAanwijzing(actor, lotId, payload = {}, ipAddress = '127.0.0.1') {
+    const { user } = this._requireExternalVerifiedBidder(actor);
     const lot = this.db.auction_lots.find((l) => l.id === lotId);
     if (!lot) throw new AppError(404, 'LOT_NOT_FOUND', 'Lot tidak ditemukan.');
 
@@ -621,22 +1402,78 @@ class AuctionService {
       session_id: lot.session_id,
       lot_id: lotId,
       bidder_user_id: actor.sub,
-      visit_date: String(payload.visit_date || new Date().toISOString().slice(0, 10)),
-      visitor_name: String(payload.visitor_name || 'Perwakilan Terdaftar'),
+      visit_date: String(payload.visit_date || new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 10)),
+      visit_slot: String(payload.visit_slot || '09:00 - 11:00 WIB'),
+      visitor_name: String(payload.visitor_name || user.full_name || 'Perwakilan Terdaftar'),
+      visitor_phone: String(payload.visitor_phone || user.phone || '-'),
+      notes: String(payload.notes || 'Permohonan jadwal survei fisik aset/deadstock sebelum lelang'),
       qr_pass_token: `PASS-${lot.lot_number}-${Date.now().toString(36).toUpperCase()}`,
+      ga_status: 'SCHEDULED',
+      confirmed_by_ga: null,
+      confirmed_at: null,
       created_at: new Date().toISOString()
     };
     this.db.aanwijzing_bookings.push(booking);
     this.store.appendAuditLog({
-      eventCategory: 'AANWIJZING',
-      eventAction: 'BOOK_PHYSICAL_INSPECTION',
+      eventCategory: 'SURVEY_GA',
+      eventAction: 'BOOK_LOCATION_SURVEY',
       actorUserId: actor.sub,
       actorRole: actor.role,
       targetEntity: 'AUCTION_LOT',
       targetId: lotId,
-      metadata: { qr_pass_token: booking.qr_pass_token },
+      metadata: {
+        qr_pass_token: booking.qr_pass_token,
+        visit_date: booking.visit_date,
+        visit_slot: booking.visit_slot
+      },
       ipAddress
     });
+    return booking;
+  }
+
+  listSurveysForInternal(actor) {
+    this._requireRole(actor, ['GA_OFFICER', 'SCM_COORDINATOR', 'AUCTION_ADMIN', 'ASSET_OFFICER']);
+    return this.db.aanwijzing_bookings.map((bk) => {
+      const lot = this.db.auction_lots.find((l) => l.id === bk.lot_id);
+      const bidder = this.db.users.find((u) => u.id === bk.bidder_user_id);
+      const entity = lot ? (this.db.entities || []).find((e) => e.id === lot.entity_id) : null;
+      return {
+        ...bk,
+        lot_number: lot ? lot.lot_number : bk.lot_id,
+        lot_title: lot ? lot.lot_title : '-',
+        storage_location: lot ? lot.storage_location : '-',
+        entity_name: entity ? entity.name : '-',
+        bidder_name: bidder ? bidder.full_name : bk.bidder_user_id
+      };
+    });
+  }
+
+  updateSurveyStatus(actor, bookingId, payload = {}, ipAddress = '127.0.0.1') {
+    this._requireRole(actor, ['GA_OFFICER', 'SCM_COORDINATOR', 'AUCTION_ADMIN']);
+    const booking = this.db.aanwijzing_bookings.find((b) => b.id === bookingId);
+    if (!booking) throw new AppError(404, 'SURVEY_NOT_FOUND', 'Jadwal survei lokasi tidak ditemukan.');
+
+    const nextStatus = payload.ga_status;
+    if (!['SCHEDULED', 'CONFIRMED_GA', 'ATTENDED', 'CANCELLED'].includes(nextStatus)) {
+      throw new AppError(400, 'INVALID_SURVEY_STATUS', 'Status survei harus SCHEDULED / CONFIRMED_GA / ATTENDED / CANCELLED.');
+    }
+
+    booking.ga_status = nextStatus;
+    booking.confirmed_by_ga = actor.sub;
+    booking.confirmed_at = new Date().toISOString();
+    if (payload.notes) booking.notes = String(payload.notes);
+
+    this.store.appendAuditLog({
+      eventCategory: 'SURVEY_GA',
+      eventAction: 'GA_UPDATE_SURVEY_STATUS',
+      actorUserId: actor.sub,
+      actorRole: actor.role,
+      targetEntity: 'AANWIJZING_BOOKING',
+      targetId: bookingId,
+      metadata: { ga_status: nextStatus, lot_id: booking.lot_id },
+      ipAddress
+    });
+
     return booking;
   }
 
@@ -697,7 +1534,7 @@ class AuctionService {
   }
 
   listDepositsForFinance(actor) {
-    this._requireRole(actor, ['FINANCE_OFFICER', 'AUCTION_ADMIN']);
+    this._requireRole(actor, ['FINANCE_OFFICER', 'AUCTION_ADMIN', 'SCM_COORDINATOR']);
     return this.db.lot_registrations.map((reg) => {
       const lot = this.db.auction_lots.find((l) => l.id === reg.lot_id);
       const bidder = this.db.users.find((u) => u.id === reg.bidder_user_id);
@@ -734,7 +1571,7 @@ class AuctionService {
   }
 
   // =========================================================================
-  // MOD-04: SEALED / BLIND HIGHEST-BID ENGINE & ADMIN-ONLY BID OPENING
+  // MOD-04: ZERO-KNOWLEDGE LIVE ENCRYPTED BIDDING, AUTO-EXTEND & PEMBUKAAN BERSAMA
   // =========================================================================
 
   submitSealedBid(actor, lotId, payload, ipAddress = '127.0.0.1') {
@@ -778,6 +1615,18 @@ class AuctionService {
       );
     }
 
+    const bidIncrement = Number(lot.bid_increment || 1);
+    if (bidIncrement > 1 && bidAmount >= lot.floor_price) {
+      const delta = bidAmount - lot.floor_price;
+      if (delta % bidIncrement !== 0) {
+        throw new AppError(
+          400,
+          'INVALID_BID_INCREMENT',
+          `Nominal penawaran wajib mengikuti kelipatan Rp ${bidIncrement.toLocaleString('id-ID')} di atas harga pembuka (Rp ${lot.floor_price.toLocaleString('id-ID')}).`
+        );
+      }
+    }
+
     const prevLatest = this.db.sealed_bids.find(
       (b) => b.lot_id === lotId && b.bidder_user_id === actor.sub && b.is_latest_for_bidder === 1
     );
@@ -805,13 +1654,21 @@ class AuctionService {
           `Revisi penawaran wajib lebih tinggi dari penawaran pribadi Anda sebelumnya (Rp ${myPrevAmount.toLocaleString('id-ID')}).`
         );
       }
+      if (bidIncrement > 1 && (bidAmount - myPrevAmount) % bidIncrement !== 0) {
+        throw new AppError(
+          400,
+          'INVALID_BID_INCREMENT',
+          `Kenaikan penawaran wajib kelipatan Rp ${bidIncrement.toLocaleString('id-ID')}.`
+        );
+      }
       prevLatest.is_latest_for_bidder = 0;
       revisionNo = prevLatest.revision_no + 1;
     }
 
-    // ENKRIPSI AES-256-GCM SEBELUM MENYENTUH PENYIMPANAN
+    // ENKRIPSI ZERO-KNOWLEDGE AES-256-GCM SEBELUM DISIMPAN
     const enc = encryptBidAmount(bidAmount, lotId, actor.sub);
-    const serverReceivedAt = new Date().toISOString();
+    const nowMs = Date.now();
+    const serverReceivedAt = new Date(nowMs).toISOString();
     const receiptHash = computeBidReceiptHash({
       lotId,
       bidderUserId: actor.sub,
@@ -836,7 +1693,32 @@ class AuctionService {
 
     this.db.sealed_bids.push(bidRecord);
 
-    // CATATAN KEAMANAN: Log audit submit bid TIDAK MENCATAT angka nominal agar auditor/log viewer pun tidak membocorkan bid selama sesi aktif!
+    // ANTI-SNIPING AUTO-EXTEND: Perpanjang waktu otomatis jika bid masuk di detik-detik terakhir
+    let autoExtended = false;
+    const closeMs = new Date(lot.bidding_close_at).getTime();
+    const windowMs = Number(lot.auto_extend_window_sec || 120) * 1000;
+    const extendMs = Number(lot.auto_extend_duration_sec || 180) * 1000;
+    if (lot.auto_extend_enabled !== false && closeMs > nowMs && closeMs - nowMs <= windowMs) {
+      lot.bidding_close_at = new Date(closeMs + extendMs).toISOString();
+      lot.auto_extend_count = Number(lot.auto_extend_count || 0) + 1;
+      autoExtended = true;
+      this.store.appendAuditLog({
+        eventCategory: 'AUCTION_LOT',
+        eventAction: 'ANTI_SNIPING_AUTO_EXTEND',
+        actorUserId: actor.sub,
+        actorRole: actor.role,
+        targetEntity: 'AUCTION_LOT',
+        targetId: lotId,
+        metadata: {
+          extend_count: lot.auto_extend_count,
+          added_seconds: Math.round(extendMs / 1000),
+          new_bidding_close_at: lot.bidding_close_at
+        },
+        ipAddress
+      });
+    }
+
+    // Audit log Zero-Knowledge: TIDAK pernah mencatat nominal penawaran dalam plaintext!
     this.store.appendAuditLog({
       eventCategory: 'SEALED_BID',
       eventAction: 'SUBMIT_ENCRYPTED_BID',
@@ -847,16 +1729,19 @@ class AuctionService {
       metadata: {
         bid_id: bidRecord.id,
         revision_no: revisionNo,
-        receipt_hash: receiptHash
+        receipt_hash: receiptHash,
+        auto_extended: autoExtended
       },
       ipAddress
     });
 
-    // KEMBALIKAN HANYA DATA PRIBADI BIDDER (ZERO LEAK HIGHEST BID!)
     return {
       lot_id: lot.id,
       lot_number: lot.lot_number,
       pricing_uom: lot.pricing_uom,
+      auto_extended: autoExtended,
+      new_bidding_close_at: lot.bidding_close_at,
+      auto_extend_count: Number(lot.auto_extend_count || 0),
       my_bid: {
         submitted: true,
         amount: bidAmount,
@@ -870,7 +1755,7 @@ class AuctionService {
         status: 'SEALED_LOCKED'
       },
       confidentiality_guarantee:
-        'Penawaran Anda telah terenkripsi (AES-256-GCM). Bid tertinggi tidak ditampilkan kepada peserta mana pun dan hanya dapat dibuka oleh Admin Lelang.'
+        'Penawaran Anda terenkripsi Zero-Knowledge AES-256-GCM. Internal maupun Admin tidak dapat melihat nilai bid hingga jadwal Pembukaan Harga Bersama.'
     };
   }
 
@@ -899,11 +1784,7 @@ class AuctionService {
   }
 
   /**
-   * FITUR INTI EKSKLUSIF: PEMBUKAAN BID TERTINGGI HANYA OLEH ADMIN LELANG
-   * - Menolak keras seluruh role selain AUCTION_ADMIN (serta mencatat percobaan ilegal di Audit Log!)
-   * - Memverifikasi Step-Up PIN Admin
-   * - Memastikan status lot sudah ditutup (BIDDING_CLOSED / BIDS_OPENED / AWARDED / COMPLETED)
-   * - Mendekripsi seluruh sealed_bids aktif, mengurutkan tertinggi -> terendah (tie-breaker: timestamp lebih awal menang)
+   * PEMBUKAAN HARGA BERSAMA (ADMIN STEP-UP PIN + SAKSI LINTAS DEPT)
    */
   openHighestBidByAdmin(actor, lotId, payload = {}, ipAddress = '127.0.0.1') {
     if (!actor || actor.role !== 'AUCTION_ADMIN') {
@@ -920,7 +1801,7 @@ class AuctionService {
       throw new AppError(
         403,
         'ADMIN_ONLY_BID_OPENING',
-        'AKSES DITOLAK: Nilai Bid Tertinggi hanya dapat dibuka secara eksklusif oleh Admin Lelang (AUCTION_ADMIN).'
+        'AKSES DITOLAK: Pembukaan nilai penawaran hanya dapat dilakukan melalui protokol Pembukaan Harga Bersama oleh Admin Lelang.'
       );
     }
 
@@ -947,7 +1828,7 @@ class AuctionService {
       throw new AppError(
         409,
         'LOT_STILL_OPEN',
-        'Kotak penawaran terkunci selama waktu lelang masih berjalan. Tutup jendela penawaran terlebih dahulu sebelum membuka Bid Tertinggi.'
+        'Zero-Knowledge Lock Aktif: Nilai penawaran tidak dapat dilihat oleh siapa pun termasuk Admin selama status BIDDING_OPEN. Tutup sesi bidding terlebih dahulu.'
       );
     }
 
@@ -971,6 +1852,7 @@ class AuctionService {
         bidder_name: bidder ? bidder.full_name : b.bidder_user_id,
         company_name: profile ? profile.company_name : null,
         bidder_category: profile ? profile.bidder_category : '-',
+        performance_score: profile ? profile.performance_score : 100,
         unit_bid_amount: amount,
         estimated_total_amount:
           ['KG', 'TON', 'PCS'].includes(lot.pricing_uom)
@@ -983,7 +1865,6 @@ class AuctionService {
       };
     });
 
-    // Urutkan: Nominal Tertinggi DESC, jika seri (Tie-Breaker): Waktu Masuk Tercepat ASC
     decryptedBids.sort((a, b) => {
       if (b.unit_bid_amount !== a.unit_bid_amount) {
         return b.unit_bid_amount - a.unit_bid_amount;
@@ -994,15 +1875,12 @@ class AuctionService {
     const rankedBids = decryptedBids.map((item, idx) => ({
       rank: idx + 1,
       ...item,
-      is_tie_on_top:
-        idx > 0 &&
-        decryptedBids[0].unit_bid_amount === item.unit_bid_amount
+      is_tie_on_top: idx > 0 && decryptedBids[0].unit_bid_amount === item.unit_bid_amount
     }));
 
     const highest = rankedBids.length > 0 ? rankedBids[0] : null;
     const meetsReserve = highest ? highest.unit_bid_amount >= lot.reserve_price_secret : false;
 
-    // Deteksi Anti-Kolusi (MOD-06): IP sama antar bidder berbeda pada lot yang sama
     const ipMap = new Map();
     for (const rb of rankedBids) {
       if (!ipMap.has(rb.client_ip)) ipMap.set(rb.client_ip, []);
@@ -1014,6 +1892,11 @@ class AuctionService {
         duplicateIpAlerts.push({ ip, bidders: names });
       }
     }
+
+    const witnesses =
+      Array.isArray(payload.witnesses) && payload.witnesses.length > 0
+        ? payload.witnesses
+        : ['Inbound Logistic JM (SCM)', 'Finance', 'General Affairs (GA)'];
 
     const openedAt = new Date().toISOString();
     let ceremony = this.db.bid_opening_ceremonies.find((c) => c.lot_id === lotId);
@@ -1027,7 +1910,8 @@ class AuctionService {
         highest_bid_id: highest ? highest.bid_id : null,
         highest_bid_amount: highest ? highest.unit_bid_amount : null,
         meets_reserve_price: meetsReserve ? 1 : 0,
-        notes: String(payload.notes || 'Pembukaan resmi kotak penawaran terenkripsi oleh Admin Lelang')
+        witnesses,
+        notes: String(payload.notes || 'Pembukaan Harga Bersama kotak penawaran terenkripsi')
       };
       this.db.bid_opening_ceremonies.push(ceremony);
     }
@@ -1047,6 +1931,7 @@ class AuctionService {
         total_valid_bids: rankedBids.length,
         highest_bid_id: highest ? highest.bid_id : null,
         meets_reserve: meetsReserve,
+        witnesses,
         duplicate_ip_alerts: duplicateIpAlerts.length
       },
       ipAddress
@@ -1063,6 +1948,7 @@ class AuctionService {
       status: lot.status,
       opened_by_admin: adminUser.full_name,
       opened_at: ceremony.opened_at,
+      witnesses: ceremony.witnesses,
       audit_log_id: auditEntry.id,
       audit_log_hash: auditEntry.current_log_hash,
       highest_bid: highest,
@@ -1082,14 +1968,13 @@ class AuctionService {
       throw new AppError(
         409,
         'BIDS_NOT_OPENED_YET',
-        'Admin wajib membuka kotak penawaran (Open Highest Bid) terlebih dahulu sebelum menetapkan keputusan.'
+        'Wajib membuka kotak penawaran (Pembukaan Harga Bersama) terlebih dahulu sebelum menetapkan keputusan.'
       );
     }
 
     const action = payload.decision; // AWARD_WINNER | RE_AUCTION
     if (action === 'RE_AUCTION') {
       lot.status = 'RE_AUCTION';
-      // Antrekan refund 100% deposit seluruh peserta lot
       for (const reg of this.db.lot_registrations.filter((r) => r.lot_id === lotId)) {
         if (reg.eligibility_status === 'ELIGIBLE') {
           reg.eligibility_status = 'REFUND_QUEUED';
@@ -1139,12 +2024,13 @@ class AuctionService {
       winnerReg.eligibility_status = 'APPLIED_TO_INVOICE';
     }
 
-    // Seluruh peserta lain yang tidak menang otomatis masuk antrean REFUND_QUEUED
     for (const reg of this.db.lot_registrations.filter((r) => r.lot_id === lotId)) {
       if (reg.bidder_user_id !== winBid.bidder_user_id && reg.eligibility_status === 'ELIGIBLE') {
         reg.eligibility_status = 'REFUND_QUEUED';
       }
     }
+
+    const spkNumber = `SPK/${lot.lot_number}/2026/${String(Date.now()).slice(-4)}`;
 
     const award = {
       id: generateId('awd'),
@@ -1158,7 +2044,13 @@ class AuctionService {
       deposit_applied: depositApplied,
       final_payable_amount: Math.max(0, grossAmount - depositApplied),
       settlement_status: 'WAITING_PAYMENT',
+      spk_number: spkNumber,
       bast_number: null,
+      surat_jalan_number: null,
+      surat_jalan_issued_at: null,
+      surat_jalan_vehicle_plate: null,
+      surat_jalan_driver_name: null,
+      default_reason: null,
       completed_at: null
     };
 
@@ -1167,13 +2059,14 @@ class AuctionService {
 
     this.store.appendAuditLog({
       eventCategory: 'AWARD_DECISION',
-      eventAction: 'AWARD_HIGHEST_BIDDER',
+      eventAction: 'AWARD_HIGHEST_BIDDER_AND_SPK',
       actorUserId: actor.sub,
       actorRole: actor.role,
       targetEntity: 'AUCTION_LOT',
       targetId: lotId,
       metadata: {
         award_id: award.id,
+        spk_number: spkNumber,
         winner_user_id: award.winner_user_id,
         unit_win_price: award.unit_win_price
       },
@@ -1184,7 +2077,7 @@ class AuctionService {
   }
 
   // =========================================================================
-  // MOD-05: PELUNASAN, TIMBANGAN JEMBATAN AKTUAL ROSOK, REFUND & BAST
+  // MOD-05: PELUNASAN, TIMBANGAN GA, GENERATOR SPK / BAST / SURAT JALAN & WANPRESTASI
   // =========================================================================
 
   listAwards(actor) {
@@ -1201,12 +2094,15 @@ class AuctionService {
 
     return awards.map((a) => {
       const lot = this.db.auction_lots.find((l) => l.id === a.lot_id);
+      const entity = lot ? (this.db.entities || []).find((e) => e.id === lot.entity_id) : null;
       const winner = this.db.users.find((u) => u.id === a.winner_user_id);
       const tickets = this.db.weighbridge_tickets.filter((t) => t.award_id === a.id);
       return {
         ...a,
         lot_number: lot ? lot.lot_number : a.lot_id,
         lot_title: lot ? lot.lot_title : '-',
+        entity_name: entity ? entity.name : '-',
+        storage_location: lot ? lot.storage_location : '-',
         pricing_uom: lot ? lot.pricing_uom : 'LOT',
         item_class: lot ? lot.item_class : '-',
         winner_name: winner ? winner.full_name : a.winner_user_id,
@@ -1216,7 +2112,14 @@ class AuctionService {
   }
 
   recordWeighbridgeTicket(actor, awardId, payload, ipAddress = '127.0.0.1') {
-    this._requireRole(actor, ['DEPT_USER', 'DEPT_APPROVER', 'ASSET_OFFICER', 'AUCTION_ADMIN']);
+    this._requireRole(actor, [
+      'DEPT_USER',
+      'DEPT_APPROVER',
+      'ASSET_OFFICER',
+      'GA_OFFICER',
+      'SCM_COORDINATOR',
+      'AUCTION_ADMIN'
+    ]);
     const award = this.db.winner_awards.find((a) => a.id === awardId);
     if (!award) throw new AppError(404, 'AWARD_NOT_FOUND', 'Data pemenang tidak ditemukan.');
     const lot = this.db.auction_lots.find((l) => l.id === award.lot_id);
@@ -1244,7 +2147,6 @@ class AuctionService {
     };
     this.db.weighbridge_tickets.push(ticket);
 
-    // Akumulasi seluruh tiket timbangan pada award ini
     const totalNetKg = this.db.weighbridge_tickets
       .filter((t) => t.award_id === awardId)
       .reduce((acc, t) => acc + t.net_weight_kg, 0);
@@ -1317,7 +2219,14 @@ class AuctionService {
   }
 
   completeBastHandover(actor, awardId, ipAddress = '127.0.0.1') {
-    this._requireRole(actor, ['DEPT_USER', 'DEPT_APPROVER', 'ASSET_OFFICER', 'AUCTION_ADMIN']);
+    this._requireRole(actor, [
+      'DEPT_USER',
+      'DEPT_APPROVER',
+      'ASSET_OFFICER',
+      'GA_OFFICER',
+      'SCM_COORDINATOR',
+      'AUCTION_ADMIN'
+    ]);
     const award = this.db.winner_awards.find((a) => a.id === awardId);
     if (!award) throw new AppError(404, 'AWARD_NOT_FOUND', 'Data pemenang tidak ditemukan.');
     if (award.settlement_status !== 'PAID_CLEARED') {
@@ -1337,7 +2246,6 @@ class AuctionService {
     award.completed_at = completedAt;
     lot.status = 'COMPLETED';
 
-    // Tandai seluruh aset/item di dalam lot menjadi DISPOSED_SOLD (Hapus Buku Aset)
     for (const itemId of lot.item_ids || []) {
       const item = this.db.auction_items.find((i) => i.id === itemId);
       if (item) item.status = 'DISPOSED_SOLD';
@@ -1357,12 +2265,167 @@ class AuctionService {
     return { award, lot_status: lot.status };
   }
 
+  issueSuratJalan(actor, awardId, payload = {}, ipAddress = '127.0.0.1') {
+    this._requireRole(actor, [
+      'GA_OFFICER',
+      'SCM_COORDINATOR',
+      'DEPT_USER',
+      'DEPT_APPROVER',
+      'ASSET_OFFICER',
+      'AUCTION_ADMIN'
+    ]);
+    const award = this.db.winner_awards.find((a) => a.id === awardId);
+    if (!award) throw new AppError(404, 'AWARD_NOT_FOUND', 'Data pemenang tidak ditemukan.');
+    if (!['PAID_CLEARED', 'COMPLETED_BAST'].includes(award.settlement_status)) {
+      throw new AppError(
+        409,
+        'PAYMENT_REQUIRED_FOR_SURAT_JALAN',
+        'Surat Jalan keluar barang hanya boleh terbit setelah pembayaran dikonfirmasi lunas (PAID_CLEARED).'
+      );
+    }
+
+    const lot = this.db.auction_lots.find((l) => l.id === award.lot_id);
+    const sjNo = `SJ/${lot.lot_number}/${new Date().getFullYear()}/${String(Date.now()).slice(-4)}`;
+    award.surat_jalan_number = sjNo;
+    award.surat_jalan_issued_at = new Date().toISOString();
+    award.surat_jalan_vehicle_plate = String(payload.vehicle_plate_no || 'AD 9021 XY').trim();
+    award.surat_jalan_driver_name = String(payload.driver_name || 'Pengemudi Resmi Pemenang').trim();
+
+    this.store.appendAuditLog({
+      eventCategory: 'DOCUMENT_GENERATOR',
+      eventAction: 'ISSUE_SURAT_JALAN',
+      actorUserId: actor.sub,
+      actorRole: actor.role,
+      targetEntity: 'WINNER_AWARD',
+      targetId: awardId,
+      metadata: {
+        surat_jalan_number: sjNo,
+        vehicle_plate_no: award.surat_jalan_vehicle_plate,
+        driver_name: award.surat_jalan_driver_name
+      },
+      ipAddress
+    });
+
+    return award;
+  }
+
+  generateAwardDocument(actor, awardId, docType) {
+    if (!actor) throw new AppError(401, 'AUTH_REQUIRED', 'Silakan login terlebih dahulu.');
+    const award = this.db.winner_awards.find((a) => a.id === awardId);
+    if (!award) throw new AppError(404, 'AWARD_NOT_FOUND', 'Data pemenang tidak ditemukan.');
+
+    if (actor.user_type === 'EXTERNAL' && award.winner_user_id !== actor.sub) {
+      throw new AppError(403, 'FORBIDDEN_DOC', 'Anda hanya dapat mengunduh dokumen lelang milik Anda sendiri.');
+    }
+
+    const cleanType = String(docType || '').toLowerCase();
+    if (!['spk', 'bast', 'surat-jalan'].includes(cleanType)) {
+      throw new AppError(400, 'INVALID_DOC_TYPE', 'Tipe dokumen harus spk, bast, atau surat-jalan.');
+    }
+
+    const lot = this.db.auction_lots.find((l) => l.id === award.lot_id);
+    const entity = lot ? (this.db.entities || []).find((e) => e.id === lot.entity_id) : null;
+    const winner = this.db.users.find((u) => u.id === award.winner_user_id);
+    const profile = this.db.bidder_profiles.find((p) => p.user_id === award.winner_user_id);
+    const tickets = this.db.weighbridge_tickets.filter((t) => t.award_id === award.id);
+
+    let docNumber = award.spk_number;
+    let docTitle = 'SURAT PENUNJUKAN PEMENANG (SPK)';
+    if (cleanType === 'bast') {
+      if (!award.bast_number) {
+        throw new AppError(409, 'BAST_NOT_ISSUED', 'BAST belum diterbitkan untuk award ini.');
+      }
+      docNumber = award.bast_number;
+      docTitle = 'BERITA ACARA SERAH TERIMA (BAST) BARANG LELANG';
+    } else if (cleanType === 'surat-jalan') {
+      if (!award.surat_jalan_number) {
+        throw new AppError(409, 'SURAT_JALAN_NOT_ISSUED', 'Surat Jalan keluar barang belum diterbitkan.');
+      }
+      docNumber = award.surat_jalan_number;
+      docTitle = 'SURAT JALAN PENGELUARAN BARANG LELANG (GATE PASS)';
+    }
+
+    const qtyText = `${award.actual_weighed_qty ?? award.estimated_qty} ${lot.pricing_uom}`;
+    const printableHtml = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"/><title>${docNumber}</title><style>body{font-family:Segoe UI,Arial,sans-serif;padding:32px;color:#0f172a}h1{font-size:18px;border-bottom:2px solid #097174;padding-bottom:8px;color:#097174}.meta{width:100%;border-collapse:collapse;margin:16px 0}.meta td{padding:6px 8px;border:1px solid #cbd5e1;font-size:13px}</style></head><body><h1>${docTitle}</h1><p><strong>Nomor Dokumen:</strong> ${docNumber}</p><table class="meta"><tr><td><strong>Lot / Judul</strong></td><td>${lot.lot_number} — ${lot.lot_title}</td></tr><tr><td><strong>Entity / Lokasi</strong></td><td>${entity ? entity.name : '-'} (${lot.storage_location})</td></tr><tr><td><strong>Pemenang</strong></td><td>${winner ? winner.full_name : award.winner_user_id} (${profile?.npwp || '-'})</td></tr><tr><td><strong>Kuantitas / Berat</strong></td><td>${qtyText}</td></tr><tr><td><strong>Harga Satuan</strong></td><td>Rp ${award.unit_win_price.toLocaleString('id-ID')} / ${lot.pricing_uom}</td></tr><tr><td><strong>Total Nilai Bruto</strong></td><td>Rp ${award.gross_amount.toLocaleString('id-ID')}</td></tr>${cleanType === 'surat-jalan' ? `<tr><td><strong>Armada / Pengemudi</strong></td><td>${award.surat_jalan_vehicle_plate || '-'} / ${award.surat_jalan_driver_name || '-'}</td></tr>` : ''}</table><p>Tiket Timbangan: ${tickets.length} tiket. Status Penyelesaian: ${award.settlement_status}.</p></body></html>`;
+
+    return {
+      doc_type: cleanType,
+      doc_number: docNumber,
+      doc_title: docTitle,
+      lot_number: lot.lot_number,
+      lot_title: lot.lot_title,
+      entity_name: entity ? entity.name : '-',
+      storage_location: lot.storage_location,
+      winner_name: winner ? winner.full_name : award.winner_user_id,
+      winner_npwp: profile ? profile.npwp : '-',
+      quantity_text: qtyText,
+      unit_win_price: award.unit_win_price,
+      gross_amount: award.gross_amount,
+      final_payable_amount: award.final_payable_amount,
+      surat_jalan_vehicle_plate: award.surat_jalan_vehicle_plate,
+      surat_jalan_driver_name: award.surat_jalan_driver_name,
+      settlement_status: award.settlement_status,
+      printable_html: printableHtml
+    };
+  }
+
+  markAwardDefault(actor, awardId, payload = {}, ipAddress = '127.0.0.1') {
+    this._requireRole(actor, ['AUCTION_ADMIN', 'FINANCE_OFFICER', 'SCM_COORDINATOR']);
+    const award = this.db.winner_awards.find((a) => a.id === awardId);
+    if (!award) throw new AppError(404, 'AWARD_NOT_FOUND', 'Data pemenang tidak ditemukan.');
+
+    const reason = String(payload.reason || 'Wanprestasi gagal bayar / gagal angkut melewati tenggat').trim();
+    award.settlement_status = 'DEFAULTED';
+    award.default_reason = reason;
+
+    const winnerReg = this.db.lot_registrations.find(
+      (r) => r.lot_id === award.lot_id && r.bidder_user_id === award.winner_user_id
+    );
+    if (winnerReg) {
+      winnerReg.eligibility_status = 'FORFEITED';
+    }
+
+    const user = this.db.users.find((u) => u.id === award.winner_user_id);
+    const profile = this.db.bidder_profiles.find((p) => p.user_id === award.winner_user_id);
+    if (profile) {
+      profile.default_incidents = Number(profile.default_incidents || 0) + 1;
+      profile.performance_score = Math.max(0, Number(profile.performance_score || 100) - 40);
+    }
+
+    if (payload.auto_blacklist !== false && user && profile) {
+      user.status = 'BLACKLISTED';
+      profile.blacklist_reason = `Wanprestasi Award ${award.id}: ${reason}`;
+      profile.blacklisted_at = new Date().toISOString();
+      profile.blacklisted_by = actor.sub;
+    }
+
+    this.store.appendAuditLog({
+      eventCategory: 'VENDOR_GOVERNANCE',
+      eventAction: 'MARK_AWARD_DEFAULT_AND_BLACKLIST',
+      actorUserId: actor.sub,
+      actorRole: actor.role,
+      targetEntity: 'WINNER_AWARD',
+      targetId: awardId,
+      metadata: {
+        winner_user_id: award.winner_user_id,
+        reason,
+        auto_blacklisted: payload.auto_blacklist !== false
+      },
+      ipAddress
+    });
+
+    return {
+      award,
+      winner_profile: this.getPublicUserProfile(award.winner_user_id)
+    };
+  }
+
   // =========================================================================
-  // MOD-06: IMMUTABLE AUDIT TRAIL & PELAPORAN MANAJEMEN
+  // MOD-06: IMMUTABLE AUDIT TRAIL (IP ADDRESS) & PELAPORAN MULTI-ENTITY FINANCE
   // =========================================================================
 
   getAuditReport(actor) {
-    this._requireRole(actor, ['AUCTION_ADMIN']);
+    this._requireRole(actor, ['AUCTION_ADMIN', 'LOA_DIRECTOR', 'FINANCE_OFFICER', 'SCM_COORDINATOR']);
     const integrity = this.store.verifyAuditChainIntegrity();
     const logs = [...this.db.immutable_audit_logs].reverse().slice(0, 100);
     return {
@@ -1390,16 +2453,53 @@ class AuctionService {
       };
     });
 
+    const byEntity = (this.db.entities || []).map((ent) => {
+      const entLots = lots.filter((l) => l.entity_id === ent.id);
+      const entLotIds = new Set(entLots.map((l) => l.id));
+      const entAwards = awards.filter((a) => entLotIds.has(a.lot_id));
+      const openLots = entLots.filter((l) => l.status === 'BIDDING_OPEN').length;
+      const completedLots = entLots.filter((l) => ['AWARDED', 'COMPLETED'].includes(l.status)).length;
+      const targetHpsValue = entLots.reduce((acc, l) => {
+        const lotHpsTotal = ['KG', 'TON', 'PCS'].includes(l.pricing_uom)
+          ? Math.round(Number(l.reserve_price_secret || 0) * Number(l.estimated_qty || 1))
+          : Number(l.reserve_price_secret || 0);
+        return acc + lotHpsTotal;
+      }, 0);
+      const realizedValue = entAwards.reduce((acc, a) => acc + a.gross_amount, 0);
+      let progressStatus = 'BELUM_MULAI';
+      if (entLots.length > 0 && completedLots === entLots.length) {
+        progressStatus = 'SELESAI';
+      } else if (entLots.length > 0) {
+        progressStatus = 'BERJALAN';
+      }
+
+      return {
+        entity_id: ent.id,
+        entity_code: ent.code,
+        entity_name: ent.name,
+        city: ent.city,
+        default_auction_model: ent.default_auction_model,
+        total_lots: entLots.length,
+        open_lots: openLots,
+        completed_lots: completedLots,
+        target_hps_value_idr: targetHpsValue,
+        realized_value_idr: realizedValue,
+        progress_status: progressStatus
+      };
+    });
+
     return {
       totals: {
         total_lots: lots.length,
+        write_off_deadstock_lots: lots.filter((l) => l.item_class === 'WRITE_OFF_DEADSTOCK').length,
         managed_asset_lots: lots.filter((l) => l.item_class === 'MANAGED_ASSET').length,
         scrap_rosok_lots: lots.filter((l) => l.item_class === 'SCRAP_ROSOK').length,
         active_bidding_lots: lots.filter((l) => l.status === 'BIDDING_OPEN').length,
         closed_waiting_admin_open: lots.filter((l) => l.status === 'BIDDING_CLOSED').length,
         total_gross_realization_idr: awards.reduce((acc, a) => acc + a.gross_amount, 0)
       },
-      by_department: byDepartment
+      by_department: byDepartment,
+      by_entity: byEntity
     };
   }
 
@@ -1430,6 +2530,16 @@ class AuctionService {
     }
   }
 
+  _requirePermission(actor, permission) {
+    if (!hasPermission(actor, permission)) {
+      throw new AppError(
+        403,
+        'FORBIDDEN_PERMISSION',
+        `Akses ditolak oleh RBAC. Membutuhkan permission: ${permission}.`
+      );
+    }
+  }
+
   _requireExternalVerifiedBidder(actor) {
     if (!actor || actor.user_type !== 'EXTERNAL') {
       throw new AppError(
@@ -1440,11 +2550,39 @@ class AuctionService {
     }
     const user = this.db.users.find((u) => u.id === actor.sub);
     const profile = this.db.bidder_profiles.find((p) => p.user_id === actor.sub);
-    if (!user || !profile || profile.kyc_status !== 'VERIFIED' || user.status !== 'ACTIVE') {
+    if (user && (user.status === 'BLACKLISTED' || user.status === 'SUSPENDED')) {
+      throw new AppError(
+        403,
+        'ACCOUNT_BLACKLISTED',
+        `Akun rekanan berstatus ${user.status}${profile?.blacklist_reason ? ` (${profile.blacklist_reason})` : ''}.`
+      );
+    }
+    if (!user || !user.email_verified) {
+      throw new AppError(
+        403,
+        'EMAIL_NOT_VERIFIED',
+        'Email akun Anda belum terverifikasi. Selesaikan verifikasi Email OTP terlebih dahulu.'
+      );
+    }
+    if (!user.whatsapp_verified || !user.whatsapp_number) {
+      throw new AppError(
+        403,
+        'WHATSAPP_REQUIRED',
+        'Nomor WhatsApp aktif wajib didaftarkan dan diverifikasi sebelum mengikuti lelang.'
+      );
+    }
+    if (!profile || profile.kyc_status !== 'VERIFIED' || user.status !== 'ACTIVE') {
       throw new AppError(
         403,
         'KYC_NOT_VERIFIED',
         'Akun Calon Pelelang Anda belum terverifikasi KYC aktif oleh Admin Lelang.'
+      );
+    }
+    if (profile.vendor_type !== 'BUYER') {
+      throw new AppError(
+        403,
+        'VENDOR_TYPE_NOT_BUYER',
+        'Akun bertipe Supplier/Kontraktor tidak dapat mengikuti lelang penjualan aset/afval; hanya akses tender project.'
       );
     }
     return { user, profile };

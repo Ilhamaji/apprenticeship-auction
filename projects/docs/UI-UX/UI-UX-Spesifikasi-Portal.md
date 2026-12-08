@@ -1,38 +1,44 @@
-# Spesifikasi Desain UI/UX & Pemisahan Portal
-## Website Lelang Asset Manajemen & Barang Rosok
+# Spesifikasi Desain UI/UX, Design System & Mockup FigCraft (v2.3)
+## Platform Website Lelang Write-Off Deadstock 2026, Asset Manajemen & Barang Rosok
 
-- **Kode Dokumen:** `UIUX-AUC-001`
-- **Disusun Oleh:** `@sa-i` & `@dev-i`
+- **Kode Dokumen:** `UIUX-AUC-002`
+- **Versi:** `2.3`
+- **Berkas Sumber FigCraft:** [`portal-lelang-design.figcraft`](mockups/portal-lelang-design.figcraft) (`design.audit` score `100.0`, 0 high findings pada 2.004 node)
+- **Standar Proporsi & Anti-AI-Slop:** [`Design-Token-dan-Responsive-Spec.md`](../Standard/Design-Token-dan-Responsive-Spec.md) (`STD-UIUX-RESP-001` v2.3)
+- **Disusun Oleh:** `@sa-i`, `@uiux-ai` & `@dev-i`
 
 ---
 
-## 1. Struktur Tiga Portal Antarmuka Terpadu
+## 1. Design System (Putih + Deep Teal `#097174` — *Anti-AI-Slop Craft*)
+- **Prinsip `Impeccable` + `UI/UX Pro Max`:** Kanvas `#F7F8FA` (60%), permukaan putih `#FFFFFF` + border hairline `1px` `#E4E7EC` (30%), dan **Deep Teal (`#097174`)** terkendali (10%) hanya pada CTA & fokus utama. Menghindari kotak pastel warna-warni (*Skittles KPIs*), kotak bersarang ganda (*Russian-doll nesting*), maupun bocoran enum kode di copywriting UI.
+- **Pasangan Tipografi 3 Tingkat:** `Plus Jakarta Sans` (display/judul kartu/KPI), `Inter` (body padat & tabel), dan `Cascadia Mono` (IP Address, SHA-256 hash, OTP, skor & NIB/NPWP).
+- **Tata Letak Katalog Editorial & Rasio `%`:** Mengikuti standar proporsional [`STD-UIUX-RESP-001`](../Standard/Design-Token-dan-Responsive-Spec.md) (Sidebar `17.22%–18.18%`, Split `41%:59%`, 6 skala font ketat `26/20/16/13/12/11px`, grid spacing `4px`).
+- **Pola Icon-Only Trigger & Pure-Text Hover Toast (v2.2):** Elemen ikon tanpa label teks (Beri Skor, Blacklist, Isolated, Preview, Cetak PDF, Sync DocApproval, Shield SHA-256, & Matriks RBAC) memunculkan **floating dark toast (`#0F172A`, teks `#F8FAFC` saja — tanpa ikon di dalam toast)** saat di-hover. Tombol yang sudah memiliki teks eksplisit tidak diberi toast penjelas yang berulang.
+- **Komponen Histori Timeline Kronologis (v2.2):** Histori Penilaian Vendor pada `11-kyc-vendor-scoring-blacklist.png` disusun sebagai garis waktu vertikal berurutan (`1 -> 2 -> 3`) dengan rel penghubung, badge delta nilai, dan *timestamp* rata kanan.
 
-Antarmuka web dirancang responsif, bersih, dan otomatis menyesuaikan menu serta visibilitas informasi berdasarkan role pengguna yang sedang login:
+---
 
-### A. Portal Calon Pelelang (`BIDDER_INDIVIDUAL` & `BIDDER_CORPORATE`)
-- **Katalog Lelang Terfilter:**
-  - Filter cepat: `Semua`, `Asset Manajemen` (Kendaraan, IT, Mesin, Furnitur, Dead-Stock), dan `Barang Rosok` (Besi/Baja, Tembaga/Non-Ferrous, E-Waste, Kardus/Non-Logam, Limbah B3 Berizin, Borongan Gudang).
-  - Setiap kartu Lot menampilkan badge kelas barang, satuan harga (`Per LOT/UNIT` atau `Per KG/TON`), estimasi berat/kuantitas, syarat lisensi B3 (jika ada), uang jaminan (deposit), dan hitung mundur waktu server.
-- **Panel Lot & Form Pasang Harga Terkunci (*Sealed Bid Box*):**
-  - Menampilkan alur bertahap: **(1) Booking Aanwijzing / Setor Deposit** -> **(2) Input Nominal Tawaran (dilengkapi kalkulator simulasi `Harga/KG x Estimasi Berat`)** -> **(3) Konfirmasi Ganda**.
-  - **Tampilan Pasca-Pasang Harga (*Blind Mode Indicator*):**
-    - Kotak berlatar hijau-keamanan bertuliskan: `"Penawaran Anda Terkunci (Sealed) — Nominal Bid Tertinggi Disembunyikan & Hanya Dapat Dibuka oleh Admin Lelang"` beserta nominal tawaran pribadi dan `SHA-256 Receipt Hash`.
-    - Sama sekali **tidak ada** papan peringkat (*leaderboard*) atau indikator *leading/outbid*.
+## 2. Indeks 15 Mockup FigCraft (`projects/docs/UI-UX/mockups/`)
 
-### B. Portal User Internal Department (`DEPT_USER`, `DEPT_APPROVER`, `ASSET_OFFICER`, `FINANCE_OFFICER`)
-- **Form Pengajuan Disposal Aset / Barang Rosok (`DEPT_USER`):**
-  - Pilihan dinamis `Asset Manajemen` vs `Barang Rosok` + 11 sub-kategori spesifik, input `Asset Tag`, nilai buku internal, status *Data-Wipe* khusus perangkat IT, syarat izin B3 khusus oli/aki bekas, dan estimasi berat.
-- **Meja Persetujuan & Perakitan Lot (`DEPT_APPROVER` & `ASSET_OFFICER`):**
-  - Approval Kepala Departemen -> Verifikasi Asset Management -> Pengemasan item ke Lot Lelang beserta penetapan `Harga Pembuka`, `Harga Limit Rahasia`, dan `Nominal Deposit`.
-- **Meja Verifikasi Keuangan & Timbangan Rosok (`FINANCE_OFFICER` & `DEPT_USER`):**
-  - Konfirmasi setoran deposit peserta, input tiket **Timbangan Jembatan Aktual** (`Gross Weight` - `Tare Weight` = `Net Weight KG`) untuk menghitung tagihan akhir barang rosok, konfirmasi pelunasan, refund deposit kalah, dan penerbitan **BAST**.
-- **Pembatasan UI Internal:** Selama lelang aktif/belum diumumkan Admin, kolom nilai tawaran peserta berstatus `[TERSEGEL - OTORITAS ADMIN]`.
+### A. Halaman 1 — Desktop (`1440px`)
+1. `01-portal-bidder.png` — Katalog Editorial Write-Off Deadstock 2026 (`WO-201` Solo, `WO-202` PT A, `LOT-103..ITM-106`), Filter Sidebar, Kartu Bid Terenkripsi Zero-Knowledge & Kalkulator Simulasi.
+2. `02-portal-admin-dashboard.png` — Monitoring Write-Off Deadstock 2026 & LOA, KPI, Segmented Tabs & Tabel Multi-Entity.
+3. `03-admin-bid-opening.png` — Ruang Pembukaan Harga Bersama (Step-Up PIN + Saksi SCM/Finance/GA) & Ranking Pemenang.
 
-### C. Portal Admin / Panitia Lelang (`AUCTION_ADMIN`)
-- **Manajemen KYC & Lisensi B3 Calon Pelelang:** Verifikasi akun bidder baru dan pengaktifan atribut `Lisensi Limbah B3`.
-- **Kontrol Sesi & Status Lot:** Buka/tutup sesi lelang atau simulasi penutupan waktu lelang untuk keperluan UAT/operasional.
-- **Ruang Pembukaan Bid Tertinggi (*Admin-Only Bid Opening Room*):**
-  - Dilengkapi modal keamanan **Step-Up PIN Admin** + alasan/catatan Berita Acara.
-  - Setelah dibuka, menampilkan kartu sorotan **PENAWAR TERTINGGI (#1)**, indikator kelulusan terhadap Harga Limit Rahasia (`LULUS LIMIT` / `DI BAWAH LIMIT`), tabel peringkat lengkap seluruh peserta, penanda *Tie-Break* (waktu presisi), serta tombol **Tetapkan Pemenang** atau **Lelang Ulang**.
-- **Panel Immutable Audit Log & Laporan Realisasi:** Memantau rantai hash log pembukaan bid, percobaan akses terlarang, serta rekap nilai likuidasi per departemen.
+### B. Halaman 2 — Tablet (`834px`)
+4. `04-tablet-portal-bidder.png` — Katalog Editorial Responsif Tablet (2 kolom kartu + sidebar filter).
+5. `05-tablet-admin-dashboard.png` — Dashboard Monitoring Tablet (Icon rail + KPI + Tabel).
+6. `06-tablet-admin-bid-opening.png` — Pembukaan Harga Bersama Tablet.
+
+### C. Halaman 3 — Mobile (`390px`)
+7. `07-mobile-portal-bidder.png` — Katalog Mobile (Search pill, category pills, banner bertekstur, bottom nav).
+8. `08-mobile-sealed-bid-calc.png` — Layar Mobile Simulasi Harga & Konfirmasi Bid Terenkripsi.
+9. `09-mobile-admin-dashboard.png` — Dashboard Admin Mobile (KPI strip + lot cards).
+10. `10-mobile-admin-bid-opening.png` — Pembukaan Harga Bersama Mobile (Step-Up PIN + sticky action bar).
+
+### D. Halaman 4 — Modul Write-Off & Operasional Lintas Dept (`1440px`)
+11. `11-kyc-vendor-scoring-blacklist.png` — Registrasi Rekanan (Upload NPWP/NIB/KTP/Rekening), Pemisahan Otomatis **Buyer vs Supplier**, **Vendor Scoring** & **Blacklist Wanprestasi**.
+12. `12-scm-book-calc-loa-docapproval.png` — **Kalkulator Berat Deadstock Buku** (dimensi, halaman, spek kertas GSM, stok minus=0), Manajemen HPS & Kelipatan, Alokasi CSR, dan **Approval Berjenjang LOA (`Manager -> GM -> Direksi/MD`) + DocApproval**.
+13. `13-ga-survey-docs-spk-bast-sj.png` — Jadwal **Booking Survei Lokasi GA**, Kontrol Penimbangan Jembatan GA, dan **Generator Dokumen Otomatis (`SPK`, `BAST`, `Surat Jalan`)**.
+14. `14-finance-entity-audit-ip.png` — **Monitoring Progres & Target Sales Value Multi-Entity** (Solo, PT A, PT B, PT C; Mandiri vs Terpusat) dan **Immutable Audit Trail + Pelacakan IP Address**.
+15. `15-auth-oauth-whatsapp-rbac.png` — **Otentikasi Google OAuth, Verifikasi Email & Wajib Nomor WhatsApp** beserta **Matriks RBAC Resmi (Icon-First + Hover Penjelas)** untuk tim development & audit.
